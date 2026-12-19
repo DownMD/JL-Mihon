@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "347252887835",
-    "project_id": "mihonocr",
-    "storage_bucket": "mihonocr.firebasestorage.app"
+    "project_number": "246524511047",
+    "project_id": "jl-mihon",
+    "storage_bucket": "jl-mihon.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:347252887835:android:3b8f3c10fb5058276543be",
+        "mobilesdk_app_id": "1:246524511047:android:cb6973000cb983e5f38262",
         "android_client_info": {
-          "package_name": "app.yomihon"
+          "package_name": "app.jlmihon"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAfmherIDe5iN53xInHGf_qtF8SMEGHQFg"
+          "current_key": "AIzaSyCBY5DmWLuRdF7LcvWcwYuI7pLvtsCMUg8"
         }
       ],
       "services": {
@@ -26,34 +26,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:347252887835:android:dfe9ccbf46f758196543be",
+        "mobilesdk_app_id": "1:246524511047:android:d03ef2881f897331f38262",
         "android_client_info": {
-          "package_name": "app.yomihon.debug"
+          "package_name": "app.jlmihon.dev"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAfmherIDe5iN53xInHGf_qtF8SMEGHQFg"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:347252887835:android:399d1fd541b2df826543be",
-        "android_client_info": {
-          "package_name": "app.yomihon.dev"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyAfmherIDe5iN53xInHGf_qtF8SMEGHQFg"
+          "current_key": "AIzaSyCBY5DmWLuRdF7LcvWcwYuI7pLvtsCMUg8"
         }
       ],
       "services": {
