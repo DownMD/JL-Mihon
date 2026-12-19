@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   get_tag:
-    if: github.repository == 'yomihon/yomihon'
+    if: github.repository == 'DownMD/JL-Mihon'
     name: Extract tag name
     runs-on: 'ubuntu-24.04'
     outputs:
@@ -25,7 +25,7 @@ jobs:
         run: echo "tag=${GITHUB_REF/refs\/tags\//}" >> $GITHUB_OUTPUT
 
   prepare_models:
-    if: github.repository == 'yomihon/yomihon'
+    if: github.repository == 'DownMD/JL-Mihon'
     name: Prepare Models
     runs-on: ubuntu-24.04
 
@@ -41,6 +41,7 @@ jobs:
             "bluolightning/manga-ocr-mobile:v1_fp16/decoder.tflite:app/src/main/assets/ocr_fast/decoder.tflite:116db3f02364ceac91f86f46e54979d4fd7209e8d8820f3812410b0d732ee2b8"
             "bluolightning/manga-ocr-mobile:v1_fp16/encoder.tflite:app/src/main/assets/ocr_fast/encoder.tflite:d724e5682c874b98202d4ac8f3e84848cd9d06a5e27cb0dadb27ebaea1b35f47"
             "leoxs22/manga-panel-detector-yolo26n:manga_panel_detector_int8.tflite:data/src/main/assets/panel_detector/model.tflite:b1a7d8d4492e04a777ae0d3efd9dc1fbd6e8f361971eadb813279ce3dfd1b464"
+            "leoxs22/manga-panel-detector-yolo26n:manga_panel_detector_int8.tflite:data/src/main/assets/ocr_det/model.tflite:b1a7d8d4492e04a777ae0d3efd9dc1fbd6e8f361971eadb813279ce3dfd1b464"
           )
 
           for item in "${FILES[@]}"; do
@@ -63,9 +64,10 @@ jobs:
             app/src/main/assets/ocr/
             app/src/main/assets/ocr_fast/
             data/src/main/assets/panel_detector/
+            data/src/main/assets/ocr_det/
 
   build:
-    if: github.repository == 'yomihon/yomihon'
+    if: github.repository == 'DownMD/JL-Mihon'
     name: Build
     runs-on: 'ubuntu-24.04'
     needs: [get_tag, prepare_models]
@@ -119,7 +121,7 @@ jobs:
             yomihon-universal-${{ needs.get_tag.outputs.tag }}.apk
 
   build_foss:
-    if: github.repository == 'yomihon/yomihon'
+    if: github.repository == 'DownMD/JL-Mihon'
     name: Build (FOSS)
     runs-on: ubuntu-24.04
     needs: [get_tag, prepare_models]
@@ -166,7 +168,7 @@ jobs:
           path: yomihon-${{ needs.get_tag.outputs.tag }}-foss.apk
 
   release:
-    if: github.repository == 'yomihon/yomihon'
+    if: github.repository == 'DownMD/JL-Mihon'
     name: Create GitHub Release
     runs-on: ubuntu-24.04
     needs: [get_tag, build, build_foss]
@@ -192,9 +194,9 @@ jobs:
         uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
         with:
           tag_name: ${{ needs.get_tag.outputs.tag }}
-          name: Yomihon ${{ needs.get_tag.outputs.tag }}
+          name: JL-Mihon ${{ needs.get_tag.outputs.tag }}
           body: |
-            Check out the [past release notes](https://github.com/yomihon/yomihon/releases) if you’re upgrading from an earlier version.
+            Check out the [past release notes](https://github.com/DownMD/JL-Mihon/releases) if you’re upgrading from an earlier version.
 
             <!-->
 

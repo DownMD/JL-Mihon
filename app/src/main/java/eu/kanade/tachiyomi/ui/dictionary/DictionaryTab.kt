@@ -103,6 +103,9 @@ data object DictionaryTab : Tab {
                         }
                         screenModel.snackbarHostState.showSnackbar(message)
                     }
+                    is DictionarySearchScreenModel.Event.SearchResolved,
+                    is DictionarySearchScreenModel.Event.AnkiCardAdded,
+                    -> Unit
                 }
             }
         }

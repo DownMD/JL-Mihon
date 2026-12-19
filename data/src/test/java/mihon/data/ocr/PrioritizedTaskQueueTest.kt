@@ -84,4 +84,96 @@ class PrioritizedTaskQueueTest {
 
         assertTrue(events.indexOf("recognize-text") < events.indexOf("region-2"))
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun highAndNormalTasksRunBeforeLowPriorityAndIdleFiresAfterAllDrain() = runTest {
+        val events = mutableListOf<String>()
+        val holdFirstTask = CompletableDeferred<Unit>()
+        var idleCount = 0
+        val queue = PrioritizedTaskQueue(backgroundScope) {
+            idleCount++
+        }
+
+        val first = async {
+            queue.submit(PrioritizedTaskQueue.Priority.NORMAL) {
+                events += "normal-1-start"
+                holdFirstTask.await()
+                events += "normal-1-end"
+            }
+        }
+        advanceUntilIdle()
+
+        val low = async {
+            queue.submit(PrioritizedTaskQueue.Priority.LOW) {
+                events += "low"
+            }
+        }
+        val normal = async {
+            queue.submit(PrioritizedTaskQueue.Priority.NORMAL) {
+                events += "normal-2"
+            }
+        }
+        val high = async {
+            queue.submit(PrioritizedTaskQueue.Priority.HIGH) {
+                events += "high"
+            }
+        }
+        advanceUntilIdle()
+
+        holdFirstTask.complete(Unit)
+
+        first.await()
+        high.await()
+        normal.await()
+        low.await()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("normal-1-start", "normal-1-end", "high", "normal-2", "low"),
+            events,
+        )
+        assertEquals(1, idleCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancelledQueuedLowPriorityTaskIsSkippedOnDequeue() = runTest {
+        val events = mutableListOf<String>()
+        val holdFirstTask = CompletableDeferred<Unit>()
+        val queue = PrioritizedTaskQueue(backgroundScope)
+
+        val first = async {
+            queue.submit(PrioritizedTaskQueue.Priority.NORMAL) {
+                events += "first-start"
+                holdFirstTask.await()
+                events += "first-end"
+            }
+        }
+        advanceUntilIdle()
+
+        val cancelledLow = async {
+            queue.submit(PrioritizedTaskQueue.Priority.LOW) {
+                events += "should-not-run"
+            }
+        }
+        val activeLow = async {
+            queue.submit(PrioritizedTaskQueue.Priority.LOW) {
+                events += "active-low"
+            }
+        }
+        advanceUntilIdle()
+
+        cancelledLow.cancel()
+        advanceUntilIdle()
+
+        holdFirstTask.complete(Unit)
+        first.await()
+        activeLow.await()
+
+        assertEquals(
+            listOf("first-start", "first-end", "active-low"),
+            events,
+        )
+    }
 }

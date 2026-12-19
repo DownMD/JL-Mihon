@@ -30,7 +30,7 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.yomihon"
+        applicationId = "app.jlmihon"
 
         versionCode = 28
         versionName = "0.4.3"

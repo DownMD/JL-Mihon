@@ -45,6 +45,110 @@ class SearchDictionaryTerms(
         val isDictionaryMatch: Boolean = false,
     )
 
+    data class TokenMatch(
+        val surface: String,
+        val lemma: String,
+        val reading: String,
+        val sourceOffset: Int,
+        val sourceLength: Int,
+        val isDictionaryMatch: Boolean,
+    )
+
+    /**
+     * Greedily segments [text] into Japanese dictionary tokens while building [SearchContext]
+     * only once. Returns each token's surface text, dictionary [lemma] (`expression`), and kana [reading].
+     */
+    suspend fun analyzeTextTokens(
+        text: String,
+        dictionaryIds: List<Long>,
+    ): List<TokenMatch> {
+        if (text.isBlank() || dictionaryIds.isEmpty()) return emptyList()
+
+        val context = buildSearchContext(dictionaryIds)
+        val split = partitionDictionaryIdsByBackend(dictionaryIds, context.dictionariesById)
+        val tokens = mutableListOf<TokenMatch>()
+        var offset = 0
+
+        while (offset < text.length) {
+            val ch = text[offset]
+            if (ch.isWhitespace() || ch in punctuationCharSet) {
+                offset++
+                continue
+            }
+
+            val remaining = text.substring(offset)
+            val normalized = normalizeForSearch(remaining, Script.JAPANESE)
+            if (normalized.text.isEmpty()) {
+                offset++
+                continue
+            }
+
+            var matchedToken: TokenMatch? = null
+
+            if (split.hoshiIds.isNotEmpty()) {
+                val lookupResults = dictionarySearchGateway.lookup(
+                    text = normalized.text,
+                    dictionaryIds = split.hoshiIds,
+                    maxResults = 8,
+                )
+                val best = lookupResults.firstOrNull()
+                if (best != null && best.matched.isNotEmpty()) {
+                    val sourceLen = mapNormalizedPrefixLengthToSourceLength(remaining, best.matched, Script.JAPANESE)
+                        .coerceAtLeast(1)
+                    matchedToken = TokenMatch(
+                        surface = best.matched,
+                        lemma = best.term.expression,
+                        reading = best.term.reading,
+                        sourceOffset = offset,
+                        sourceLength = sourceLen,
+                        isDictionaryMatch = true,
+                    )
+                }
+            }
+
+            if (matchedToken == null && split.legacyIds.isNotEmpty()) {
+                val actualMaxLength = minOf(normalized.text.length, MAX_WORD_LENGTH)
+                outer@ for (len in actualMaxLength downTo 1) {
+                    val substring = normalized.text.take(len)
+                    val candidates = JapaneseDeinflector.deinflect(substring)
+                    for (candidate in candidates) {
+                        val termStr = candidate.term
+                        if (termStr.isBlank()) continue
+                        val matches = dictionarySearchGateway.exactSearch(termStr, split.legacyIds).map { it.term }
+                        val validTerm = matches.firstOrNull { dbTerm ->
+                            val candidatesForTerm = candidates.filter { c ->
+                                c.term == termStr || matches.any { m -> m.reading == c.term }
+                            }
+                            isValidMatch(dbTerm, candidatesForTerm)
+                        }
+                        if (validTerm != null) {
+                            val sourceLen = mapNormalizedPrefixLengthToSourceLength(remaining, substring, Script.JAPANESE)
+                                .coerceAtLeast(1)
+                            matchedToken = TokenMatch(
+                                surface = substring,
+                                lemma = validTerm.expression,
+                                reading = validTerm.reading,
+                                sourceOffset = offset,
+                                sourceLength = sourceLen,
+                                isDictionaryMatch = true,
+                            )
+                            break@outer
+                        }
+                    }
+                }
+            }
+
+            if (matchedToken != null) {
+                tokens += matchedToken
+                offset += matchedToken.sourceLength
+            } else {
+                offset++
+            }
+        }
+
+        return tokens
+    }
+
     private val punctuationCharSet: Set<Char> get() = PUNCTUATION_CHARS
 
     /** Script families used to select the right search/segmentation pipeline. */

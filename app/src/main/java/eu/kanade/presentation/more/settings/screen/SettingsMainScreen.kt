@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
@@ -218,6 +219,12 @@ object SettingsMainScreen : Screen() {
             subtitleRes = MR.strings.pref_ankidroid_summary,
             icon = ImageVector.vectorResource(R.drawable.ic_ankidroid),
             screen = SettingsAnkiScreen,
+        ),
+        Item(
+            titleRes = MR.strings.pref_category_japanese_learning,
+            subtitleRes = MR.strings.pref_category_japanese_learning_summary,
+            icon = Icons.Outlined.Translate,
+            screen = SettingsJapaneseLearningScreen,
         ),
         Item(
             titleRes = MR.strings.label_data_storage,

@@ -27,7 +27,9 @@ import mihon.domain.dictionary.interactor.DictionaryInteractor
 import mihon.domain.dictionary.interactor.SearchDictionaryTerms
 import mihon.domain.dictionary.model.Dictionary
 import mihon.domain.dictionary.model.DictionaryTerm
+import mihon.domain.dictionary.model.DictionaryTermCard
 import mihon.domain.dictionary.model.DictionaryTermMeta
+import mihon.domain.dictionary.model.GlossaryEntry
 import mihon.domain.dictionary.model.buildGlossaryHtmlBundle
 import mihon.domain.dictionary.model.createGroupedTermCard
 import mihon.domain.dictionary.service.toHtml
@@ -189,6 +191,12 @@ class DictionarySearchScreenModel(
                             hasSearched = true,
                         )
                     }
+                    emitSearchResolvedIfNonEmpty(
+                        query = query,
+                        highlightRange = rangeStart to rangeEnd,
+                        items = cachedEntry.results,
+                        termMetaMap = cachedEntry.termMetaMap,
+                    )
                     return@launch
                 }
 
@@ -213,6 +221,13 @@ class DictionarySearchScreenModel(
                     )
                 }
 
+                emitSearchResolvedIfNonEmpty(
+                    query = query,
+                    highlightRange = rangeStart to rangeEnd,
+                    items = items,
+                    termMetaMap = termMetaMap,
+                )
+
                 // Proactively check which result expressions already exist in AnkiDroid
                 checkExistingNotesInBackground(items.map { it.expression }.distinct())
             } catch (e: Exception) {
@@ -231,6 +246,27 @@ class DictionarySearchScreenModel(
         }
     }
 
+    private suspend fun emitSearchResolvedIfNonEmpty(
+        query: String,
+        highlightRange: Pair<Int, Int>,
+        items: List<DictionaryTerm>,
+        termMetaMap: Map<String, List<DictionaryTermMeta>>,
+    ) {
+        if (items.isEmpty()) return
+        val primaryGroup = items.groupBy { it.expression to it.reading }.values.firstOrNull() ?: return
+        val expression = primaryGroup.first().expression
+        _events.send(
+            Event.SearchResolved(
+                query = query,
+                highlightRange = highlightRange,
+                primaryGroup = primaryGroup,
+                termMetaMap = termMetaMap,
+                dictionaries = state.value.dictionaries,
+                alreadyInAnki = expression in state.value.existingTermExpressions,
+            ),
+        )
+    }
+
     fun selectTerm(term: DictionaryTerm) {
         mutableState.update { it.copy(selectedTerm = term) }
     }
@@ -241,71 +277,23 @@ class DictionarySearchScreenModel(
             try {
                 val expression = terms.first().expression
                 val reading = terms.first().reading
-                val dicts = state.value.dictionaries
-
-                // Build all glossary HTML variants in one pass
-                val glossaryHtml = buildGlossaryHtmlBundle(terms, dicts) { term, styles ->
-                    term.glossary.toHtml(styles)
-                }
-
-                // Shared metadata
-                val query = state.value.query
-                val sentence = if (query.isNotBlank() && query != expression) query else ""
-                val range = state.value.results?.highlightRange
-                val sentenceSurface = if (sentence.isNotBlank() && range != null) {
-                    val (start, end) = range
-                    if (start >= 0 && end <= query.length && start < end) {
-                        query.substring(start, end)
-                    } else {
-                        ""
-                    }
-                } else {
-                    ""
-                }
-                val termMeta = state.value.results?.termMetaMap?.get(expression) ?: emptyList()
-                val pitchAccentSvg = PitchAccentFormatter.formatPitchAccentSvg(termMeta, reading)
-                val frequencyText = formatFrequencyText(termMeta, reading)
-                val pictureUrl = pictureUri?.toString() ?: ""
                 val audio = if (ankiDroidPreferences.dictionaryAudioPrefill().get()) {
                     ensureAudioForExport(expression, reading)
                 } else {
                     null
                 }
 
-                val frequencies = FrequencyFormatter.parseFrequencies(termMeta, reading)
-                val numericValues = frequencies.mapNotNull { it.numericFrequency }
-                val minValuesPerDict = frequencies
-                    .filter { it.numericFrequency != null }
-                    .groupBy { it.dictionaryId }
-                    .mapValues { (_, dictFrequencies) -> dictFrequencies.minOf { it.numericFrequency!! } }
-
-                val avgFreq = minValuesPerDict.values
-                    .takeIf { it.isNotEmpty() }
-                    ?.average()
-                    ?.toInt()
-                    ?.toString()
-                    ?: ""
-                val minFreq = numericValues.minOrNull()?.toString() ?: ""
-                val singleFreqValues = minValuesPerDict.mapValues { it.value.toString() }
-
-                val card = createGroupedTermCard(
-                    expression = expression,
-                    reading = reading,
+                val card = buildGroupedTermCard(
                     terms = terms,
-                    dictionaries = dicts,
-                    glossaryHtml = glossaryHtml,
-                    sentence = sentence,
-                    sentenceSurface = sentenceSurface,
-                    audio = audio?.file?.absolutePath.orEmpty(),
-                    pitchAccent = pitchAccentSvg,
-                    frequency = frequencyText,
-                    pictureUrl = pictureUrl,
-                    freqAvgValue = avgFreq,
-                    freqLowestValue = minFreq,
-                    singleFreqValues = singleFreqValues,
+                    query = state.value.query,
+                    highlightRange = state.value.results?.highlightRange,
+                    termMetaMap = state.value.results?.termMetaMap.orEmpty(),
+                    dictionaries = state.value.dictionaries,
+                    pictureUrl = pictureUri?.toString().orEmpty(),
+                    audioPath = audio?.file?.absolutePath.orEmpty(),
                 )
 
-                handleAnkiResult(addDictionaryCard(card), expression)
+                handleAnkiResult(addDictionaryCard(card), expression, reading)
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to add term group to Anki" }
                 _events.send(Event.ShowError(UiMessage.Resource(MR.strings.anki_add_failed)))
@@ -313,12 +301,17 @@ class DictionarySearchScreenModel(
         }
     }
 
-    private suspend fun handleAnkiResult(result: AnkiDroidRepository.Result, expression: String) {
+    private suspend fun handleAnkiResult(
+        result: AnkiDroidRepository.Result,
+        expression: String,
+        reading: String,
+    ) {
         when (result) {
             AnkiDroidRepository.Result.Added -> {
                 mutableState.update {
                     it.copy(existingTermExpressions = it.existingTermExpressions + expression)
                 }
+                _events.send(Event.AnkiCardAdded(expression = expression, reading = reading))
                 _events.send(Event.ShowMessage(UiMessage.Resource(MR.strings.anki_add_success)))
             }
             AnkiDroidRepository.Result.Duplicate -> {
@@ -332,19 +325,6 @@ class DictionarySearchScreenModel(
                 _events.send(Event.ShowError(UiMessage.Resource(MR.strings.anki_add_failed)))
             }
         }
-    }
-
-    private fun formatFrequencyText(termMeta: List<DictionaryTermMeta>, reading: String): String {
-        val frequencies = FrequencyFormatter.parseFrequencies(termMeta, reading)
-        if (frequencies.isEmpty()) return ""
-
-        val dictionaries = state.value.dictionaries
-        val listItems = frequencies.joinToString("") { freqData ->
-            val dictName = dictionaries.find { it.id == freqData.dictionaryId }?.title ?: ""
-            val entry = if (dictName.isNotBlank()) "$dictName: ${freqData.frequency}" else freqData.frequency
-            "<li>$entry</li>"
-        }
-        return "<ul>$listItems</ul>"
     }
 
     fun fetchAndPlayAudio(terms: List<DictionaryTerm>) {
@@ -450,5 +430,120 @@ class DictionarySearchScreenModel(
     sealed interface Event {
         data class ShowError(val message: UiMessage) : Event
         data class ShowMessage(val message: UiMessage) : Event
+        data class SearchResolved(
+            val query: String,
+            val highlightRange: Pair<Int, Int>,
+            val primaryGroup: List<DictionaryTerm>,
+            val termMetaMap: Map<String, List<DictionaryTermMeta>>,
+            val dictionaries: List<Dictionary>,
+            val alreadyInAnki: Boolean,
+        ) : Event
+        data class AnkiCardAdded(
+            val expression: String,
+            val reading: String,
+        ) : Event
+    }
+
+    companion object {
+        private val HTML_TAG_REGEX = Regex("<[^>]+>")
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
+        fun buildGroupedTermCard(
+            terms: List<DictionaryTerm>,
+            query: String,
+            highlightRange: Pair<Int, Int>?,
+            termMetaMap: Map<String, List<DictionaryTermMeta>>,
+            dictionaries: List<Dictionary>,
+            pictureUrl: String = "",
+            audioPath: String = "",
+        ): DictionaryTermCard {
+            val expression = terms.first().expression
+            val reading = terms.first().reading
+
+            val glossaryHtml = buildGlossaryHtmlBundle(terms, dictionaries) { term, styles ->
+                term.glossary.toHtml(styles)
+            }
+
+            val sentence = if (query.isNotBlank() && query != expression) query else ""
+            val sentenceSurface = if (sentence.isNotBlank() && highlightRange != null) {
+                val (start, end) = highlightRange
+                if (start >= 0 && end <= query.length && start < end) {
+                    query.substring(start, end)
+                } else {
+                    ""
+                }
+            } else {
+                ""
+            }
+
+            val termMeta = termMetaMap[expression].orEmpty()
+            val pitchAccentSvg = PitchAccentFormatter.formatPitchAccentSvg(termMeta, reading)
+            val frequencyText = formatFrequencyText(termMeta, reading, dictionaries)
+
+            val frequencies = FrequencyFormatter.parseFrequencies(termMeta, reading)
+            val numericValues = frequencies.mapNotNull { it.numericFrequency }
+            val minValuesPerDict = frequencies
+                .filter { it.numericFrequency != null }
+                .groupBy { it.dictionaryId }
+                .mapValues { (_, dictFrequencies) -> dictFrequencies.minOf { it.numericFrequency!! } }
+
+            val avgFreq = minValuesPerDict.values
+                .takeIf { it.isNotEmpty() }
+                ?.average()
+                ?.toInt()
+                ?.toString()
+                .orEmpty()
+            val minFreq = numericValues.minOrNull()?.toString().orEmpty()
+            val singleFreqValues = minValuesPerDict.mapValues { it.value.toString() }
+
+            return createGroupedTermCard(
+                expression = expression,
+                reading = reading,
+                terms = terms,
+                dictionaries = dictionaries,
+                glossaryHtml = glossaryHtml,
+                sentence = sentence,
+                sentenceSurface = sentenceSurface,
+                audio = audioPath,
+                pitchAccent = pitchAccentSvg,
+                frequency = frequencyText,
+                pictureUrl = pictureUrl,
+                freqAvgValue = avgFreq,
+                freqLowestValue = minFreq,
+                singleFreqValues = singleFreqValues,
+            )
+        }
+
+        fun extractPrimaryGloss(terms: List<DictionaryTerm>): String {
+            val firstTerm = terms.firstOrNull() ?: return ""
+            val textDef = firstTerm.glossary
+                .filterIsInstance<GlossaryEntry.TextDefinition>()
+                .firstOrNull { it.text.isNotBlank() }
+                ?.text
+            if (!textDef.isNullOrBlank()) {
+                return textDef.replace(WHITESPACE_REGEX, " ").trim()
+            }
+            val htmlFallback = firstTerm.glossary.toHtml(null)
+            return htmlFallback
+                .replace(HTML_TAG_REGEX, " ")
+                .replace(WHITESPACE_REGEX, " ")
+                .trim()
+        }
+
+        private fun formatFrequencyText(
+            termMeta: List<DictionaryTermMeta>,
+            reading: String,
+            dictionaries: List<Dictionary>,
+        ): String {
+            val frequencies = FrequencyFormatter.parseFrequencies(termMeta, reading)
+            if (frequencies.isEmpty()) return ""
+
+            val listItems = frequencies.joinToString("") { freqData ->
+                val dictName = dictionaries.find { it.id == freqData.dictionaryId }?.title ?: ""
+                val entry = if (dictName.isNotBlank()) "$dictName: ${freqData.frequency}" else freqData.frequency
+                "<li>$entry</li>"
+            }
+            return "<ul>$listItems</ul>"
+        }
     }
 }

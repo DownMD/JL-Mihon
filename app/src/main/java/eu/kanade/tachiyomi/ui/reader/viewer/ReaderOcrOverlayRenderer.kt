@@ -37,6 +37,20 @@ internal class ReaderOcrOverlayRenderer(
         }
     private val verticalHighlightRadiusPx = density * 4f
 
+    private val unknownWordUnderlinePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(180, 0xFF, 0x6B, 0x6B)
+            style = Paint.Style.STROKE
+            strokeWidth = density * 2f
+            strokeCap = Paint.Cap.ROUND
+        }
+    private val rubyTextPaint =
+        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(235, 255, 255, 255)
+            textAlign = Paint.Align.LEFT
+        }
+    private val minRubyTextSizePx = 6f * density
+
     /**
      * Text color to use on top of the highlight - black or white chosen by contrast against
      * the highlight background color.
@@ -48,6 +62,8 @@ internal class ReaderOcrOverlayRenderer(
         displayText: String,
         textOrientation: OcrTextOrientation,
         highlightRange: Pair<Int, Int>?,
+        wordSpans: List<WordStatusSpan> = emptyList(),
+        rubySpans: List<RubySpan> = emptyList(),
     ): ReaderOcrOverlayLayout? {
         if (displayText.isBlank() || bubbleRect.width() <= 0f || bubbleRect.height() <= 0f) {
             return null
@@ -55,8 +71,22 @@ internal class ReaderOcrOverlayRenderer(
 
         val contentRect = RectF(bubbleRect)
         return when (textOrientation) {
-            OcrTextOrientation.Horizontal -> buildHorizontalLayout(bubbleRect, contentRect, displayText, highlightRange)
-            OcrTextOrientation.Vertical -> buildVerticalLayout(bubbleRect, contentRect, displayText, highlightRange)
+            OcrTextOrientation.Horizontal -> buildHorizontalLayout(
+                bubbleRect,
+                contentRect,
+                displayText,
+                highlightRange,
+                wordSpans,
+                rubySpans,
+            )
+            OcrTextOrientation.Vertical -> buildVerticalLayout(
+                bubbleRect,
+                contentRect,
+                displayText,
+                highlightRange,
+                wordSpans,
+                rubySpans,
+            )
         }
     }
 
@@ -154,6 +184,23 @@ internal class ReaderOcrOverlayRenderer(
                     canvas.drawText(text, x, line.baselineY, textPaint)
                 }
             }
+            if (line.unknownUnderlineSegments.isNotEmpty()) {
+                val underlineY = line.bottom - density
+                line.unknownUnderlineSegments.forEach { (startX, endX) ->
+                    canvas.drawLine(startX, underlineY, endX, underlineY, unknownWordUnderlinePaint)
+                }
+            }
+            if (line.rubyPlacements.isNotEmpty()) {
+                val rubySize = overlayLayout.textSizePx * 0.42f
+                if (rubySize >= minRubyTextSizePx) {
+                    rubyTextPaint.textSize = rubySize
+                    rubyTextPaint.textAlign = Paint.Align.CENTER
+                    val rubyBaselineY = line.top - rubySize * 0.15f
+                    line.rubyPlacements.forEach { ruby ->
+                        canvas.drawText(ruby.reading, ruby.centerX, rubyBaselineY, rubyTextPaint)
+                    }
+                }
+            }
         }
     }
 
@@ -184,6 +231,26 @@ internal class ReaderOcrOverlayRenderer(
             val textWidth = measureText(drawChar)
             val textX = glyph.rect.left + ((glyph.rect.width() - textWidth) / 2f)
             canvas.drawText(drawChar, textX, glyph.baselineY, textPaint)
+            if (glyph.isUnknownWord) {
+                val underlineX = glyph.rect.left + density
+                canvas.drawLine(
+                    underlineX,
+                    glyph.rect.top + density,
+                    underlineX,
+                    glyph.rect.bottom - density,
+                    unknownWordUnderlinePaint,
+                )
+            }
+        }
+        if (overlayLayout.rubyPlacements.isNotEmpty()) {
+            val rubySize = overlayLayout.textSizePx * 0.42f
+            if (rubySize >= minRubyTextSizePx) {
+                rubyTextPaint.textSize = rubySize
+                rubyTextPaint.textAlign = Paint.Align.LEFT
+                overlayLayout.rubyPlacements.forEach { ruby ->
+                    canvas.drawText(ruby.reading, ruby.x, ruby.baselineY, rubyTextPaint)
+                }
+            }
         }
     }
 
@@ -192,13 +259,24 @@ internal class ReaderOcrOverlayRenderer(
         contentRect: RectF,
         displayText: String,
         highlightRange: Pair<Int, Int>?,
+        wordSpans: List<WordStatusSpan>,
+        rubySpans: List<RubySpan>,
     ): ReaderOcrOverlayLayout? {
         val lines = displayText.split('\n')
         val maxTextSizePx = maxOf(12f * scaledDensity, minOf(contentRect.height(), contentRect.width()) * 0.9f)
 
         var textSizePx = maxTextSizePx
         while (textSizePx >= minTextSizePx) {
-            val layout = createHorizontalLayout(bubbleRect, contentRect, lines, displayText, highlightRange, textSizePx)
+            val layout = createHorizontalLayout(
+                bubbleRect,
+                contentRect,
+                lines,
+                displayText,
+                highlightRange,
+                wordSpans,
+                rubySpans,
+                textSizePx,
+            )
             if (layout != null) {
                 return layout
             }
@@ -214,6 +292,8 @@ internal class ReaderOcrOverlayRenderer(
         lines: List<String>,
         displayText: String,
         highlightRange: Pair<Int, Int>?,
+        wordSpans: List<WordStatusSpan>,
+        rubySpans: List<RubySpan>,
         textSizePx: Float,
     ): ReaderOcrOverlayLayout.Horizontal? {
         textPaint.textSize = textSizePx
@@ -225,7 +305,14 @@ internal class ReaderOcrOverlayRenderer(
         // Fit check with no letter spacing so the longest line fits naturally
         val longestLine = lines.maxByOrNull { measureText(it) } ?: return null
         val longestLineNaturalWidth = measureText(longestLine)
-        val totalTextHeight = lineHeight * lines.size
+        val rubySizePx = textSizePx * 0.42f
+        val rubyRowHeight = if (rubySpans.isNotEmpty() && rubySizePx >= minRubyTextSizePx) {
+            rubySizePx * 1.15f
+        } else {
+            0f
+        }
+        val effectiveLineHeight = lineHeight + rubyRowHeight
+        val totalTextHeight = effectiveLineHeight * lines.size
         if (longestLineNaturalWidth > contentRect.width() || totalTextHeight > contentRect.height()) {
             return null
         }
@@ -242,8 +329,8 @@ internal class ReaderOcrOverlayRenderer(
         val linePlacements = mutableListOf<HorizontalLinePlacement>()
         var displayOffset = 0
         lines.forEachIndexed { index, line ->
-            // Lines start from the top of the content rect
-            val lineTop = contentRect.top + (lineHeight * index)
+            // Lines start from the top of the content rect, reserving headroom for ruby when present
+            val lineTop = contentRect.top + (effectiveLineHeight * index) + rubyRowHeight
             val lineBottom = lineTop + lineHeight
             val lineWidth = measureText(line) // measured with letter spacing applied
             // CJK: left-align; non-CJK: center each line within the content rect
@@ -285,6 +372,38 @@ internal class ReaderOcrOverlayRenderer(
             }
             flushHighlightRun(line.length)
 
+            val unknownUnderlineSegments = mutableListOf<Pair<Float, Float>>()
+            if (wordSpans.isNotEmpty() && line.isNotEmpty()) {
+                val lineEndOffset = displayOffset + line.length
+                wordSpans.forEach { span ->
+                    if (!span.isUnknown) return@forEach
+                    val clippedStart = maxOf(span.start, displayOffset)
+                    val clippedEnd = minOf(span.end, lineEndOffset)
+                    if (clippedStart < clippedEnd) {
+                        val startX = lineLeft + measureText(line, 0, clippedStart - displayOffset)
+                        val endX = lineLeft + measureText(line, 0, clippedEnd - displayOffset)
+                        if (endX > startX) {
+                            unknownUnderlineSegments += startX to endX
+                        }
+                    }
+                }
+            }
+
+            val rubyPlacements = mutableListOf<HorizontalRubyPlacement>()
+            if (rubySpans.isNotEmpty() && line.isNotEmpty()) {
+                val lineEndOffset = displayOffset + line.length
+                rubySpans.forEach { span ->
+                    if (span.start >= displayOffset && span.end <= lineEndOffset && span.start < span.end) {
+                        val startX = lineLeft + measureText(line, 0, span.start - displayOffset)
+                        val endX = lineLeft + measureText(line, 0, span.end - displayOffset)
+                        rubyPlacements += HorizontalRubyPlacement(
+                            reading = span.reading,
+                            centerX = (startX + endX) / 2f,
+                        )
+                    }
+                }
+            }
+
             linePlacements += HorizontalLinePlacement(
                 text = line,
                 left = lineLeft,
@@ -294,6 +413,8 @@ internal class ReaderOcrOverlayRenderer(
                 startDisplayOffset = displayOffset,
                 highlightSegments = highlightSegments,
                 highlightText = highlightText,
+                unknownUnderlineSegments = unknownUnderlineSegments,
+                rubyPlacements = rubyPlacements,
             )
             displayOffset += line.length
             if (index < lines.lastIndex) {
@@ -316,6 +437,8 @@ internal class ReaderOcrOverlayRenderer(
         contentRect: RectF,
         displayText: String,
         highlightRange: Pair<Int, Int>?,
+        wordSpans: List<WordStatusSpan>,
+        rubySpans: List<RubySpan>,
     ): ReaderOcrOverlayLayout? {
         val lines = displayText.split('\n')
         val maxCharsInColumn = lines.maxOfOrNull(String::length)?.coerceAtLeast(1) ?: return null
@@ -327,7 +450,7 @@ internal class ReaderOcrOverlayRenderer(
 
         var textSizePx = maxTextSizePx
         while (textSizePx >= minTextSizePx) {
-            val layout = createVerticalLayout(bubbleRect, contentRect, displayText, highlightRange, textSizePx)
+            val layout = createVerticalLayout(bubbleRect, contentRect, displayText, highlightRange, wordSpans, rubySpans, textSizePx)
             if (layout != null) {
                 return layout
             }
@@ -342,6 +465,8 @@ internal class ReaderOcrOverlayRenderer(
         contentRect: RectF,
         displayText: String,
         highlightRange: Pair<Int, Int>?,
+        wordSpans: List<WordStatusSpan>,
+        rubySpans: List<RubySpan>,
         textSizePx: Float,
     ): ReaderOcrOverlayLayout.Vertical? {
         textPaint.textSize = textSizePx
@@ -362,11 +487,13 @@ internal class ReaderOcrOverlayRenderer(
             line.forEachIndexed { charIndex, char ->
                 val glyphWidth = maxOf(measureText(verticalEllipsis(char.toString())), textSizePx * 0.85f)
                 val isHighlighted = highlightRange?.let { displayOffset in it.first until it.second } == true
+                val isUnknownWord = wordSpans.any { it.isUnknown && displayOffset in it.start until it.end }
                 glyphs += VerticalGlyph(
                     char = char.toString(),
                     displayOffset = displayOffset,
                     glyphWidth = glyphWidth,
                     isHighlighted = isHighlighted,
+                    isUnknownWord = isUnknownWord,
                     indexInColumn = charIndex,
                 )
                 displayOffset++
@@ -406,6 +533,20 @@ internal class ReaderOcrOverlayRenderer(
                     rect = RectF(columnLeft, glyphTop, columnRight, glyphTop + glyphCellHeight),
                     baselineY = glyphTop + baselineOffsetInCell,
                     isHighlighted = glyph.isHighlighted,
+                    isUnknownWord = glyph.isUnknownWord,
+                )
+            }
+        }
+
+        val verticalRubyPlacements = mutableListOf<VerticalRubyPlacement>()
+        if (rubySpans.isNotEmpty()) {
+            rubySpans.forEach { span ->
+                val anchorGlyph = placedGlyphs.firstOrNull { it.displayOffset in span.start until span.end }
+                    ?: return@forEach
+                verticalRubyPlacements += VerticalRubyPlacement(
+                    reading = span.reading,
+                    x = anchorGlyph.rect.right - (textSizePx * 0.42f) * 0.35f,
+                    baselineY = anchorGlyph.baselineY - textSizePx * 0.1f,
                 )
             }
         }
@@ -416,6 +557,7 @@ internal class ReaderOcrOverlayRenderer(
             glyphs = placedGlyphs,
             displayText = displayText,
             textSizePx = textSizePx,
+            rubyPlacements = verticalRubyPlacements,
         )
     }
 
@@ -493,8 +635,20 @@ internal sealed interface ReaderOcrOverlayLayout {
         val glyphs: List<VerticalGlyphPlacement>,
         override val displayText: String,
         val textSizePx: Float,
+        val rubyPlacements: List<VerticalRubyPlacement> = emptyList(),
     ) : ReaderOcrOverlayLayout
 }
+
+internal data class HorizontalRubyPlacement(
+    val reading: String,
+    val centerX: Float,
+)
+
+internal data class VerticalRubyPlacement(
+    val reading: String,
+    val x: Float,
+    val baselineY: Float,
+)
 
 internal data class VerticalGlyphPlacement(
     val char: String,
@@ -502,6 +656,7 @@ internal data class VerticalGlyphPlacement(
     val rect: RectF,
     val baselineY: Float,
     val isHighlighted: Boolean,
+    val isUnknownWord: Boolean = false,
 )
 
 internal data class HorizontalLinePlacement(
@@ -514,6 +669,8 @@ internal data class HorizontalLinePlacement(
     val highlightSegments: List<RectF>,
     /** Contiguous runs of highlighted characters as (text, x) for contrast-color redraw. */
     val highlightText: List<Pair<String, Float>> = emptyList(),
+    val unknownUnderlineSegments: List<Pair<Float, Float>> = emptyList(),
+    val rubyPlacements: List<HorizontalRubyPlacement> = emptyList(),
 )
 
 private data class VerticalGlyph(
@@ -521,6 +678,7 @@ private data class VerticalGlyph(
     val displayOffset: Int,
     val glyphWidth: Float,
     val isHighlighted: Boolean,
+    val isUnknownWord: Boolean,
     val indexInColumn: Int,
 )
 

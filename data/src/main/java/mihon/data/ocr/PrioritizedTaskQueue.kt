@@ -1,5 +1,6 @@
 package mihon.data.ocr
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -14,11 +15,13 @@ internal class PrioritizedTaskQueue(
     enum class Priority {
         HIGH,
         NORMAL,
+        LOW,
     }
 
     private val mutex = Mutex()
     private val highPriorityTasks = ArrayDeque<suspend () -> Unit>()
     private val normalPriorityTasks = ArrayDeque<suspend () -> Unit>()
+    private val lowPriorityTasks = ArrayDeque<suspend () -> Unit>()
 
     private var activeTasks = 0
     private var workerJob: Job? = null
@@ -43,18 +46,27 @@ internal class PrioritizedTaskQueue(
             when (priority) {
                 Priority.HIGH -> highPriorityTasks.addLast(task)
                 Priority.NORMAL -> normalPriorityTasks.addLast(task)
+                Priority.LOW -> lowPriorityTasks.addLast(task)
             }
             if (workerJob?.isActive != true) {
                 workerJob = scope.launch { processQueue() }
             }
         }
 
-        return result.await()
+        return try {
+            result.await()
+        } catch (e: CancellationException) {
+            result.cancel(e)
+            throw e
+        }
     }
 
     suspend fun isIdle(): Boolean {
         return mutex.withLock {
-            activeTasks == 0 && highPriorityTasks.isEmpty() && normalPriorityTasks.isEmpty()
+            activeTasks == 0 &&
+                highPriorityTasks.isEmpty() &&
+                normalPriorityTasks.isEmpty() &&
+                lowPriorityTasks.isEmpty()
         }
     }
 
@@ -63,6 +75,7 @@ internal class PrioritizedTaskQueue(
             val task = mutex.withLock {
                 val nextTask = highPriorityTasks.removeFirstOrNull()
                     ?: normalPriorityTasks.removeFirstOrNull()
+                    ?: lowPriorityTasks.removeFirstOrNull()
 
                 if (nextTask == null) {
                     workerJob = null
@@ -78,7 +91,10 @@ internal class PrioritizedTaskQueue(
             } finally {
                 val becameIdle = mutex.withLock {
                     activeTasks--
-                    activeTasks == 0 && highPriorityTasks.isEmpty() && normalPriorityTasks.isEmpty()
+                    activeTasks == 0 &&
+                        highPriorityTasks.isEmpty() &&
+                        normalPriorityTasks.isEmpty() &&
+                        lowPriorityTasks.isEmpty()
                 }
                 if (becameIdle) {
                     onIdle()

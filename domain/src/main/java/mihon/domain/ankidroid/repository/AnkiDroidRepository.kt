@@ -5,12 +5,21 @@ import mihon.domain.dictionary.model.DictionaryTermCard
 interface AnkiDroidRepository {
     suspend fun addCard(card: DictionaryTermCard): Result
 
+    suspend fun addCards(cards: List<DictionaryTermCard>): BatchResult
+
     /**
      * Bulk check which of the given expressions already have notes in AnkiDroid.
      * Returns a set of expressions (first-field values) that have matching notes.
      * Returns an empty set if AnkiDroid is unavailable or permission is missing.
      */
     suspend fun findExistingNotes(expressions: List<String>): Set<String>
+
+    /**
+     * Reads and sanitizes note field values at [fieldIndex] from the specified AnkiDroid [deckName].
+     * Returns [NoteFieldValuesResult.Unavailable] if AnkiDroid or permission is unavailable,
+     * or [NoteFieldValuesResult.Error] on provider failure, so callers never wipe local state.
+     */
+    suspend fun getNoteFieldValues(deckName: String, fieldIndex: Int): NoteFieldValuesResult
 
     /**
      * Returns map of deck ID to deck name
@@ -61,5 +70,18 @@ interface AnkiDroidRepository {
         data object Duplicate : Result
         data object NotAvailable : Result
         data class Error(val throwable: Throwable? = null) : Result
+    }
+
+    data class BatchResult(
+        val addedCount: Int = 0,
+        val duplicateCount: Int = 0,
+        val failedCount: Int = 0,
+        val notAvailable: Boolean = false,
+    )
+
+    sealed interface NoteFieldValuesResult {
+        data class Success(val values: List<String>) : NoteFieldValuesResult
+        data object Unavailable : NoteFieldValuesResult
+        data class Error(val throwable: Throwable? = null) : NoteFieldValuesResult
     }
 }

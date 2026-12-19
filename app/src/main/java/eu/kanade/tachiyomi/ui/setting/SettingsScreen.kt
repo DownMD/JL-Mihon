@@ -15,6 +15,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDictionaryScreen
+import eu.kanade.presentation.more.settings.screen.SettingsJapaneseLearningScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
@@ -25,7 +26,7 @@ import eu.kanade.presentation.util.isTabletUi
 import tachiyomi.presentation.core.components.TwoPanelBox
 
 class SettingsScreen(
-    private val destination: Int? = null,
+    internal val destination: Int? = null,
 ) : Screen() {
 
     constructor(destination: Destination) : this(destination.id)
@@ -39,6 +40,7 @@ class SettingsScreen(
                     Destination.About.id -> AboutScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Dictionary.id -> SettingsDictionaryScreen
+                    Destination.JapaneseLearning.id -> SettingsJapaneseLearningScreen
                     Destination.Tracking.id -> SettingsTrackingScreen
                     else -> SettingsMainScreen
                 },
@@ -61,6 +63,7 @@ class SettingsScreen(
                     Destination.About.id -> AboutScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Dictionary.id -> SettingsDictionaryScreen
+                    Destination.JapaneseLearning.id -> SettingsJapaneseLearningScreen
                     Destination.Tracking.id -> SettingsTrackingScreen
                     else -> SettingsAppearanceScreen
                 },
@@ -86,6 +89,7 @@ class SettingsScreen(
         data object About : Destination(0)
         data object DataAndStorage : Destination(1)
         data object Dictionary : Destination(3)
+        data object JapaneseLearning : Destination(4)
         data object Tracking : Destination(2)
     }
 }

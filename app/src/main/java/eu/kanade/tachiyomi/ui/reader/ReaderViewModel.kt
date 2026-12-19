@@ -9,6 +9,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
+import mihon.domain.companion.repository.CompanionMangaRepository
+import mihon.domain.companion.service.JapaneseLearningPreferences
+import tachiyomi.domain.chapter.interactor.GetChapter
 import eu.kanade.domain.chapter.model.toDbChapter
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.manga.model.readerOrientation
@@ -23,10 +27,14 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ChapterLookupEntry
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -57,8 +65,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
+import mihon.domain.ankidroid.interactor.AddDictionaryCards
+import mihon.domain.ankidroid.repository.AnkiDroidRepository
+import mihon.domain.grammar.repository.GrammarExplainerRepository
+import mihon.domain.grammar.service.SecretStore
+import mihon.domain.immersion.repository.ImmersionStatsRepository
 import mihon.domain.ocr.exception.OcrException
+import mihon.domain.ocr.interactor.GetCachedPageOcr
 import mihon.domain.ocr.interactor.OcrProcessor
+import mihon.domain.ocr.interactor.ScanPageOcr
+import mihon.domain.ocr.model.OcrBoundingBox
 import mihon.domain.ocr.model.flattenOcrTextForQuery
 import mihon.domain.ocr.repository.OcrRepository
 import mihon.domain.panel.repository.PanelDetectionRepository
@@ -239,6 +255,46 @@ class ReaderViewModel @JvmOverloads constructor(
     private val incognitoMode: Boolean by lazy { getIncognitoState.await(manga?.source) }
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
+    val companionPeekController = CompanionPeekController(
+        context = Injekt.get(),
+        resolveCompanionChapter = Injekt.get<ResolveCompanionChapter>(),
+        companionMangaRepository = Injekt.get<CompanionMangaRepository>(),
+        japaneseLearningPreferences = Injekt.get<JapaneseLearningPreferences>(),
+        basePreferences = basePreferences,
+        getChapter = Injekt.get<GetChapter>(),
+        sourceManager = sourceManager,
+        downloadManager = downloadManager,
+        downloadProvider = downloadProvider,
+    )
+    val companionPeekState = companionPeekController.state
+
+    private val addDictionaryCards: AddDictionaryCards by injectLazy()
+
+    val preOcrController = ReaderPreOcrController(
+        japaneseLearningPreferences = Injekt.get<JapaneseLearningPreferences>(),
+        getCachedPageOcr = Injekt.get<GetCachedPageOcr>(),
+        scanPageOcr = Injekt.get<ScanPageOcr>(),
+    )
+
+    val sessionLookupController = SessionLookupController(
+        context = Injekt.get(),
+        japaneseLearningPreferences = Injekt.get<JapaneseLearningPreferences>(),
+    )
+
+    val grammarExplainerController = GrammarExplainerController(
+        preferences = Injekt.get<JapaneseLearningPreferences>(),
+        secretStore = Injekt.get<SecretStore>(),
+        ocrRepository = Injekt.get<OcrRepository>(),
+        grammarExplainerRepository = Injekt.get<GrammarExplainerRepository>(),
+    )
+    val grammarExplainState = grammarExplainerController.state
+
+    val immersionTrackerController = ImmersionTrackerController(
+        japaneseLearningPreferences = Injekt.get<JapaneseLearningPreferences>(),
+        ocrRepository = Injekt.get<OcrRepository>(),
+        immersionStatsRepository = Injekt.get<ImmersionStatsRepository>(),
+    )
+
     init {
         // To save state
         state.map { it.viewerChapters?.currChapter }
@@ -252,11 +308,25 @@ class ReaderViewModel @JvmOverloads constructor(
                     currentChapter.requestedPage = currentChapter.chapter.last_page_read
                 }
                 chapterId = currentChapter.chapter.id!!
+                sessionLookupController.onActiveChapterChanged(currentChapter.chapter.id)
+                immersionTrackerController.onActiveChapterChanged(currentChapter.chapter.id)
+            }
+            .launchIn(viewModelScope)
+
+        state.map { Triple(it.manga, it.viewerChapters?.currChapter, it.viewer) }
+            .distinctUntilChanged()
+            .onEach { (manga, currentChapter, viewer) ->
+                companionPeekController.onChapterOrViewerChanged(manga, currentChapter, viewer)
             }
             .launchIn(viewModelScope)
     }
 
     override fun onCleared() {
+        companionPeekController.close()
+        preOcrController.cleanup()
+        sessionLookupController.cleanup()
+        grammarExplainerController.cleanup()
+        immersionTrackerController.cleanup()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -460,6 +530,9 @@ class ReaderViewModel @JvmOverloads constructor(
         if (page is InsertPage) {
             return
         }
+        companionPeekController.onPageSelected(page)
+        preOcrController.onPageSelected(page, getReaderSource())
+        immersionTrackerController.onPageSelected(page, getReaderSource())
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
@@ -469,7 +542,11 @@ class ReaderViewModel @JvmOverloads constructor(
             updateChapterProgress(selectedChapter, page)
         }
 
-        if (selectedChapter != getCurrentChapter()) {
+        val previousChapter = getCurrentChapter()
+        if (selectedChapter != previousChapter) {
+            if (previousChapter != null && selectedChapter == state.value.viewerChapters?.nextChapter) {
+                maybeShowChapterRecap(previousChapter)
+            }
             logcat { "Setting ${selectedChapter.chapter.url} as active" }
             loadNewChapter(selectedChapter)
         }
@@ -835,7 +912,26 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     fun closeDialog() {
+        grammarExplainerController.reset()
         mutableState.update { it.copy(dialog = null) }
+    }
+
+    fun isGrammarExplainerConfigured(): Boolean = grammarExplainerController.isConfigured()
+
+    fun explainBubble(dialog: Dialog.OcrResult, activeText: String) {
+        val currentChapterId = state.value.currentChapter?.chapter?.id
+        val textToExplain = activeText.ifBlank { dialog.queryText }
+        grammarExplainerController.explain(
+            chapterId = currentChapterId,
+            pageIndex = dialog.pageIndex,
+            targetText = textToExplain,
+            targetRegionOrder = dialog.regionOrder,
+            targetBoundingBox = dialog.boundingBox,
+        )
+    }
+
+    fun resetGrammarExplanation() {
+        grammarExplainerController.reset()
     }
 
     fun enterOcrMode() {
@@ -902,10 +998,119 @@ class ReaderViewModel @JvmOverloads constructor(
         queryText: String,
         origin: OcrResultOrigin,
         initialSearchText: String = queryText,
+        boundingBox: OcrBoundingBox? = null,
+        pageIndex: Int? = null,
+        regionOrder: Int? = null,
     ) {
+        grammarExplainerController.reset()
         mutableState.update {
-            it.copy(dialog = Dialog.OcrResult(queryText, origin, initialSearchText))
+            it.copy(
+                dialog = Dialog.OcrResult(
+                    queryText = queryText,
+                    origin = origin,
+                    initialSearchText = initialSearchText,
+                    boundingBox = boundingBox,
+                    pageIndex = pageIndex,
+                    regionOrder = regionOrder,
+                ),
+            )
         }
+    }
+
+    private fun getReaderSource(): Source? {
+        return manga?.source?.let { sourceManager.getOrStub(it) }
+    }
+
+    fun onChapterTransitionSelected(transition: ChapterTransition) {
+        if (transition is ChapterTransition.Next) {
+            maybeShowChapterRecap(transition.from)
+        }
+    }
+
+    private fun maybeShowChapterRecap(finishedChapter: ReaderChapter) {
+        val finishedChapterId = finishedChapter.chapter.id ?: return
+        viewModelScope.launchIO {
+            val snapshot = sessionLookupController.consumeSnapshotIfEligible(finishedChapterId)
+                ?: return@launchIO
+            mutableState.update {
+                it.copy(
+                    dialog = Dialog.ChapterRecap(
+                        chapterId = finishedChapterId,
+                        chapterName = finishedChapter.chapter.name,
+                        entries = snapshot,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun recordLookup(
+        event: DictionarySearchScreenModel.Event.SearchResolved,
+        dialog: Dialog.OcrResult,
+    ) {
+        val currentChapter = state.value.currentChapter ?: return
+        val activeChapterId = currentChapter.chapter.id ?: return
+        val firstTerm = event.primaryGroup.firstOrNull() ?: return
+
+        val resolvedPageIndex = dialog.pageIndex ?: (state.value.currentPage - 1).coerceAtLeast(0)
+        val page = currentChapter.pages?.getOrNull(resolvedPageIndex)
+
+        val card = DictionarySearchScreenModel.buildGroupedTermCard(
+            terms = event.primaryGroup,
+            query = event.query,
+            highlightRange = event.highlightRange,
+            termMetaMap = event.termMetaMap,
+            dictionaries = event.dictionaries,
+        )
+        val primaryGloss = DictionarySearchScreenModel.extractPrimaryGloss(event.primaryGroup)
+        val entry = ChapterLookupEntry(
+            key = SessionLookupController.lookupKey(firstTerm.expression, firstTerm.reading),
+            chapterId = activeChapterId,
+            expression = firstTerm.expression,
+            reading = firstTerm.reading,
+            surfaceForm = card.sentenceSurface,
+            primaryGloss = primaryGloss,
+            sentence = card.sentence,
+            termCard = card,
+            alreadyInAnki = event.alreadyInAnki,
+        )
+
+        sessionLookupController.recordLookup(
+            chapterId = activeChapterId,
+            entry = entry,
+            page = page,
+            boundingBox = dialog.boundingBox,
+            fallbackPageUri = ::getCurrentPageUri,
+        )
+        immersionTrackerController.onLookupRecorded(
+            eventKey = "${System.identityHashCode(dialog)}:${entry.key}",
+        )
+    }
+
+    fun exportRecapEntriesToAnki(selectedEntries: List<ChapterLookupEntry>) {
+        val recapDialog = state.value.dialog as? Dialog.ChapterRecap ?: return
+        if (recapDialog.isExporting || selectedEntries.isEmpty()) return
+
+        mutableState.update {
+            it.copy(dialog = recapDialog.copy(isExporting = true))
+        }
+
+        viewModelScope.launchIO {
+            val result = addDictionaryCards(selectedEntries.map { it.termCard })
+            sessionLookupController.deleteCropFiles(recapDialog.entries)
+            mutableState.update {
+                if (it.dialog is Dialog.ChapterRecap) it.copy(dialog = null) else it
+            }
+            eventChannel.send(Event.ChapterRecapExportResult(result))
+        }
+    }
+
+    fun dismissChapterRecap() {
+        val recapDialog = state.value.dialog as? Dialog.ChapterRecap
+        if (recapDialog != null) {
+            sessionLookupController.deleteCropFiles(recapDialog.entries)
+        }
+        closeDialog()
     }
 
     fun setBrightnessOverlayValue(value: Int) {
@@ -1079,6 +1284,15 @@ class ReaderViewModel @JvmOverloads constructor(
             val queryText: String,
             val origin: OcrResultOrigin,
             val initialSearchText: String,
+            val boundingBox: OcrBoundingBox? = null,
+            val pageIndex: Int? = null,
+            val regionOrder: Int? = null,
+        ) : Dialog
+        data class ChapterRecap(
+            val chapterId: Long,
+            val chapterName: String,
+            val entries: List<ChapterLookupEntry>,
+            val isExporting: Boolean = false,
         ) : Dialog
     }
 
@@ -1100,5 +1314,6 @@ class ReaderViewModel @JvmOverloads constructor(
         data object OcrMemoryError : Event
         data object OcrInitializationError : Event
         data object OcrError : Event
+        data class ChapterRecapExportResult(val result: AnkiDroidRepository.BatchResult) : Event
     }
 }

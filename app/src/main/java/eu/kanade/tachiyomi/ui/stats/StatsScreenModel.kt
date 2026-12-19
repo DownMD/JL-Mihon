@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.flow.update
+import mihon.domain.companion.service.JapaneseLearningPreferences
+import mihon.domain.immersion.interactor.GetImmersionStatsSummary
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.history.interactor.GetTotalReadDuration
 import tachiyomi.domain.library.model.LibraryManga
@@ -32,6 +34,8 @@ class StatsScreenModel(
     private val getTracks: GetTracks = Injekt.get(),
     private val preferences: LibraryPreferences = Injekt.get(),
     private val trackerManager: TrackerManager = Injekt.get(),
+    private val getImmersionStatsSummary: GetImmersionStatsSummary = Injekt.get(),
+    private val japaneseLearningPreferences: JapaneseLearningPreferences = Injekt.get(),
 ) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
 
     private val loggedInTrackers by lazy { trackerManager.loggedInTrackers() }
@@ -73,12 +77,29 @@ class StatsScreenModel(
                 trackerCount = loggedInTrackers.size,
             )
 
+            val immersionSummary = getImmersionStatsSummary.await()
+            val immersionStatData = if (
+                japaneseLearningPreferences.trackImmersionStatsEnabled().get() ||
+                immersionSummary.last7DaysCharacters > 0L ||
+                immersionSummary.totalLookups > 0L
+            ) {
+                StatsData.Immersion(
+                    todayCharacters = immersionSummary.todayCharacters,
+                    last7DaysCharacters = immersionSummary.last7DaysCharacters,
+                    streakDays = immersionSummary.streakDays,
+                    totalLookups = immersionSummary.totalLookups,
+                )
+            } else {
+                null
+            }
+
             mutableState.update {
                 StatsScreenState.Success(
                     overview = overviewStatData,
                     titles = titlesStatData,
                     chapters = chaptersStatData,
                     trackers = trackersStatData,
+                    immersion = immersionStatData,
                 )
             }
         }

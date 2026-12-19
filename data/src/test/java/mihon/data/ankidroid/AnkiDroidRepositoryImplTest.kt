@@ -1,6 +1,11 @@
 package mihon.data.ankidroid
 
+import kotlinx.coroutines.test.runTest
+import mihon.domain.ankidroid.repository.AnkiDroidRepository
+import mihon.domain.dictionary.model.DictionaryTermCard
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AnkiDroidRepositoryImplTest {
@@ -144,5 +149,73 @@ class AnkiDroidRepositoryImplTest {
     fun `formatSentenceWithBoldWord handles empty inputs`() {
         assertEquals("", formatSentenceWithBoldWord("", "食べる"))
         assertEquals("リンゴを食べる。", formatSentenceWithBoldWord("リンゴを食べる。", ""))
+    }
+
+    @Test
+    fun `executeAnkiBatchExport handles empty list and unavailable state`() = runTest {
+        assertEquals(
+            AnkiDroidRepository.BatchResult(),
+            executeAnkiBatchExport(
+                cards = emptyList(),
+                isAvailable = { false },
+                findExistingExpressions = { emptySet() },
+                addSingleNote = { true },
+            ),
+        )
+
+        val card = DictionaryTermCard(expression = "食べる", reading = "たべる")
+        assertEquals(
+            AnkiDroidRepository.BatchResult(notAvailable = true),
+            executeAnkiBatchExport(
+                cards = listOf(card),
+                isAvailable = { false },
+                findExistingExpressions = { emptySet() },
+                addSingleNote = { true },
+            ),
+        )
+    }
+
+    @Test
+    fun `executeAnkiBatchExport skips existing and in-batch duplicates and continues on failure`() = runTest {
+        val cards = listOf(
+            DictionaryTermCard(expression = "既存", reading = "きそん"),
+            DictionaryTermCard(expression = "新規", reading = "しんき"),
+            DictionaryTermCard(expression = "新規", reading = "にゅう"),
+            DictionaryTermCard(expression = "失敗", reading = "しっぱい"),
+            DictionaryTermCard(expression = "成功", reading = "せいこう"),
+        )
+
+        val result = executeAnkiBatchExport(
+            cards = cards,
+            isAvailable = { true },
+            findExistingExpressions = { setOf("既存") },
+            addSingleNote = { card ->
+                if (card.expression == "失敗") {
+                    throw IllegalStateException("Simulated insert failure")
+                }
+                true
+            },
+        )
+
+        assertEquals(
+            AnkiDroidRepository.BatchResult(
+                addedCount = 2,
+                duplicateCount = 2,
+                failedCount = 1,
+                notAvailable = false,
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun `buildAnkiMediaFilename produces unique names within the same millisecond and preserves prefixes`() {
+        val pic1 = buildAnkiMediaFilename("yomihon", 1700000000000L, 1, "jpg")
+        val pic2 = buildAnkiMediaFilename("yomihon", 1700000000000L, 2, "jpg")
+        val audio = buildAnkiMediaFilename("yomihon-audio", 1700000000000L, 3, "mp3")
+
+        assertNotEquals(pic1, pic2)
+        assertTrue(pic1.startsWith("yomihon-1700000000000-"))
+        assertTrue(audio.startsWith("yomihon-audio-1700000000000-"))
     }
 }

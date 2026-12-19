@@ -3,18 +3,27 @@ package eu.kanade.presentation.reader
 import android.graphics.RectF
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
@@ -23,7 +32,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.dictionary.components.DictionaryResults
 import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.reader.GrammarExplainUiState
 import mihon.domain.dictionary.model.DictionaryTerm
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -39,6 +51,10 @@ fun OcrResultPopup(
     onSearch: (String) -> Unit,
     onTermGroupClick: (List<DictionaryTerm>) -> Unit,
     onPlayAudioClick: (List<DictionaryTerm>) -> Unit,
+    grammarState: GrammarExplainUiState = GrammarExplainUiState.Idle,
+    isGrammarExplainerConfigured: Boolean = false,
+    onExplainClick: (() -> Unit)? = null,
+    onConfigureGrammarClick: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -91,6 +107,10 @@ fun OcrResultPopup(
                 onSearch = onSearch,
                 onTermGroupClick = onTermGroupClick,
                 onPlayAudioClick = onPlayAudioClick,
+                grammarState = grammarState,
+                isGrammarExplainerConfigured = isGrammarExplainerConfigured,
+                onExplainClick = onExplainClick,
+                onConfigureGrammarClick = onConfigureGrammarClick,
             )
         } else {
             Surface(
@@ -112,35 +132,61 @@ fun OcrResultPopup(
                 tonalElevation = 6.dp,
                 color = MaterialTheme.colorScheme.surface,
             ) {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .clipToBounds(),
                 ) {
-                    CompositionLocalProvider(
-                        LocalDensity provides scaledDensity,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                     ) {
-                        DictionaryResults(
-                            modifier = Modifier.fillMaxSize(),
-                            query = searchState.results?.query ?: "",
-                            highlightRange = searchState.results?.highlightRange,
-                            showQueryHeader = false,
-                            isLoading = searchState.isLoading,
-                            isSearching = searchState.isSearching,
-                            hasSearched = searchState.hasSearched,
-                            searchResults = searchState.results?.items ?: emptyList(),
-                            dictionaries = searchState.dictionaries,
-                            enabledDictionaryIds = searchState.enabledDictionaryIds.toSet(),
-                            termMetaMap = searchState.results?.termMetaMap ?: emptyMap(),
-                            existingTermExpressions = searchState.existingTermExpressions,
-                            audioStates = searchState.audioStates,
-                            onTermGroupClick = onTermGroupClick,
-                            onPlayAudioClick = onPlayAudioClick,
-                            onQueryChange = onQueryChange,
-                            onSearch = onSearch,
-                            onCopyText = null,
-                            contentPadding = PaddingValues(8.dp),
-                        )
+                        CompositionLocalProvider(
+                            LocalDensity provides scaledDensity,
+                        ) {
+                            DictionaryResults(
+                                modifier = Modifier.fillMaxSize(),
+                                query = searchState.results?.query ?: "",
+                                highlightRange = searchState.results?.highlightRange,
+                                showQueryHeader = false,
+                                isLoading = searchState.isLoading,
+                                isSearching = searchState.isSearching,
+                                hasSearched = searchState.hasSearched,
+                                searchResults = searchState.results?.items ?: emptyList(),
+                                dictionaries = searchState.dictionaries,
+                                enabledDictionaryIds = searchState.enabledDictionaryIds.toSet(),
+                                termMetaMap = searchState.results?.termMetaMap ?: emptyMap(),
+                                existingTermExpressions = searchState.existingTermExpressions,
+                                audioStates = searchState.audioStates,
+                                onTermGroupClick = onTermGroupClick,
+                                onPlayAudioClick = onPlayAudioClick,
+                                onQueryChange = onQueryChange,
+                                onSearch = onSearch,
+                                onCopyText = null,
+                                contentPadding = PaddingValues(
+                                    start = 8.dp,
+                                    top = 8.dp,
+                                    end = 8.dp,
+                                    bottom = 8.dp,
+                                ),
+                            )
+                        }
+                    }
+                    if (onExplainClick != null) {
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AssistChip(
+                                onClick = onExplainClick,
+                                label = { Text(text = stringResource(MR.strings.ocr_tab_explain)) },
+                            )
+                        }
                     }
                 }
             }

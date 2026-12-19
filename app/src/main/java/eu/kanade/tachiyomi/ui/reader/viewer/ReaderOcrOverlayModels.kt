@@ -31,6 +31,18 @@ data class ReaderPageOcrRegionTap(
     val initialSelectionOffset: Int,
 )
 
+data class WordStatusSpan(
+    val start: Int,
+    val end: Int,
+    val isUnknown: Boolean,
+)
+
+data class RubySpan(
+    val start: Int,
+    val end: Int,
+    val reading: String,
+)
+
 data class ReaderActiveOcrOverlay(
     val page: ReaderOcrPageIdentity,
     val regionOrder: Int,
@@ -39,6 +51,8 @@ data class ReaderActiveOcrOverlay(
     val boundingBox: OcrBoundingBox,
     val textOrientation: OcrTextOrientation,
     val highlightRange: Pair<Int, Int>? = null,
+    val wordSpans: List<WordStatusSpan> = emptyList(),
+    val rubySpans: List<RubySpan> = emptyList(),
 )
 
 sealed interface ReaderActiveOcrTapResult {

@@ -165,6 +165,14 @@ class WebtoonPageHolder(
             launchIO {
                 loader.loadPage(page)
             }
+            launchIO {
+                val chapterId = page.chapter.chapter.id ?: return@launchIO
+                ocrRepository.cachedPageUpdates.collect { (updatedChapterId, updatedPageIndex) ->
+                    if (updatedChapterId == chapterId && updatedPageIndex == page.index) {
+                        loadCachedOcrResult()
+                    }
+                }
+            }
             page.statusFlow.collectLatest { state ->
                 when (state) {
                     Page.State.Queue -> setQueued()

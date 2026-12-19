@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import eu.kanade.domain.dictionary.OcrResultPresentation
 import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.reader.GrammarExplainUiState
 import mihon.domain.dictionary.model.DictionaryTerm
 
 data class OcrResultPopupSettings(
@@ -34,8 +39,14 @@ fun OcrResultOverlay(
     onSearch: (String) -> Unit,
     onTermGroupClick: (List<DictionaryTerm>) -> Unit,
     onPlayAudioClick: (List<DictionaryTerm>) -> Unit,
+    grammarState: GrammarExplainUiState = GrammarExplainUiState.Idle,
+    isGrammarExplainerConfigured: Boolean = false,
+    onExplainClick: (() -> Unit)? = null,
+    onConfigureGrammarClick: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismissRequest)
+    var forceSheetForExplain by remember(queryText, initialSearchText) { mutableStateOf(false) }
+
     LaunchedEffect(queryText, initialSearchText) {
         if (queryText.isNotBlank()) {
             onQueryChange(queryText)
@@ -53,7 +64,7 @@ fun OcrResultOverlay(
         }
 
         when {
-            presentation == OcrResultPresentation.POPUP && anchorRect != null -> {
+            !forceSheetForExplain && presentation == OcrResultPresentation.POPUP && anchorRect != null -> {
                 OcrResultPopup(
                     onDismissRequest = onDismissRequest,
                     anchorRect = anchorRect,
@@ -64,6 +75,17 @@ fun OcrResultOverlay(
                     onSearch = onSearch,
                     onTermGroupClick = onTermGroupClick,
                     onPlayAudioClick = onPlayAudioClick,
+                    grammarState = grammarState,
+                    isGrammarExplainerConfigured = isGrammarExplainerConfigured,
+                    onExplainClick = onExplainClick?.let { explain ->
+                        {
+                            forceSheetForExplain = true
+                            if (isGrammarExplainerConfigured) {
+                                explain()
+                            }
+                        }
+                    },
+                    onConfigureGrammarClick = onConfigureGrammarClick,
                 )
             }
             else -> {
@@ -75,6 +97,11 @@ fun OcrResultOverlay(
                     onSearch = onSearch,
                     onTermGroupClick = onTermGroupClick,
                     onPlayAudioClick = onPlayAudioClick,
+                    grammarState = grammarState,
+                    isGrammarExplainerConfigured = isGrammarExplainerConfigured,
+                    onExplainClick = onExplainClick,
+                    onConfigureGrammarClick = onConfigureGrammarClick,
+                    initialExplainTab = forceSheetForExplain,
                 )
             }
         }

@@ -1,0 +1,16 @@
+CREATE TABLE IF NOT EXISTS companion_manga(
+    primary_manga_id INTEGER NOT NULL PRIMARY KEY,
+    companion_manga_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(primary_manga_id) REFERENCES mangas (_id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_manga_id) REFERENCES mangas (_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS chapter_page_offset(
+    primary_chapter_id INTEGER NOT NULL,
+    companion_chapter_id INTEGER NOT NULL,
+    page_offset INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(primary_chapter_id, companion_chapter_id),
+    FOREIGN KEY(primary_chapter_id) REFERENCES chapters (_id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_chapter_id) REFERENCES chapters (_id) ON DELETE CASCADE
+);

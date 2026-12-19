@@ -23,6 +23,7 @@ decoder.tflite
 encoder.tflite
 embeddings.bin  
 data/src/main/assets/panel_detector/model.tflite
+data/src/main/assets/ocr_det/*.tflite
 
 # Native/C++ build artifacts
 **/.cxx/

@@ -12,15 +12,66 @@ import androidx.core.util.isNotEmpty
 import com.ichi2.anki.FlashCardsContract
 import com.ichi2.anki.api.AddContentApi
 import com.ichi2.anki.api.AddContentApi.Companion.READ_WRITE_PERMISSION
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.domain.ankidroid.repository.AnkiDroidRepository
 import mihon.domain.dictionary.model.DictionaryTermCard
+import mihon.domain.knownword.service.AnkiFieldSanitizer
+import mihon.domain.ocr.service.FuriganaFormatter
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.domain.ankidroid.service.AnkiDroidPreferences
+import java.util.concurrent.atomic.AtomicInteger
 
 private val TAG_DELIMITERS = "[,\\s]+".toRegex()
 private val DISALLOWED_TAG_CHARS = "[\"\\u0000-\\u001F\\u007F]".toRegex()
+
+internal fun buildAnkiMediaFilename(
+    prefix: String,
+    timestampMs: Long,
+    sequence: Int,
+    extension: String,
+): String {
+    return "$prefix-$timestampMs-$sequence.$extension"
+}
+
+internal suspend fun executeAnkiBatchExport(
+    cards: List<DictionaryTermCard>,
+    isAvailable: () -> Boolean,
+    findExistingExpressions: suspend (List<String>) -> Set<String>,
+    addSingleNote: suspend (DictionaryTermCard) -> Boolean,
+): AnkiDroidRepository.BatchResult {
+    if (cards.isEmpty()) return AnkiDroidRepository.BatchResult()
+    if (!isAvailable()) return AnkiDroidRepository.BatchResult(notAvailable = true)
+
+    val existing = runCatching {
+        findExistingExpressions(cards.map { it.expression })
+    }.getOrDefault(emptySet())
+
+    val seenExpressions = existing.toMutableSet()
+    var addedCount = 0
+    var duplicateCount = 0
+    var failedCount = 0
+
+    for (card in cards) {
+        if (!seenExpressions.add(card.expression)) {
+            duplicateCount++
+            continue
+        }
+        val added = runCatching { addSingleNote(card) }.getOrDefault(false)
+        if (added) {
+            addedCount++
+        } else {
+            failedCount++
+        }
+    }
+
+    return AnkiDroidRepository.BatchResult(
+        addedCount = addedCount,
+        duplicateCount = duplicateCount,
+        failedCount = failedCount,
+    )
+}
 
 internal fun sanitizeAnkiTag(rawTag: String): String {
     return rawTag
@@ -48,46 +99,61 @@ class AnkiDroidRepositoryImpl(
     // Cache IDs to prevent repetitive DB queries
     private var cachedDeckId: Long? = null
     private var cachedModelId: Long? = null
+    private val mediaSeq = AtomicInteger(0)
+
+    private data class ExportTarget(
+        val deckId: Long,
+        val modelId: Long,
+        val modelFields: List<String>,
+        val fieldMappings: Map<String, String>,
+        val additionalTag: String,
+    )
+
+    private fun isAnkiInstalledWithPermission(): Boolean {
+        return AddContentApi.getAnkiDroidPackageName(appContext) != null &&
+            ContextCompat.checkSelfPermission(appContext, READ_WRITE_PERMISSION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private suspend fun resolveExportTarget(): ExportTarget? {
+        val preferredDeckId = ankiDroidPreferences.deckId().get()
+        val preferredDeckName = ankiDroidPreferences.deckName().get()
+        val preferredModelId = ankiDroidPreferences.modelId().get()
+        val preferredModelName = ankiDroidPreferences.modelName().get()
+
+        val deckId = getOrCreateDeck(name = preferredDeckName, id = preferredDeckId) ?: return null
+        val modelId = getOrCreateModel(name = preferredModelName, deckId = deckId, id = preferredModelId) ?: return null
+        val modelFields = api.getFieldList(modelId)?.toList() ?: emptyList()
+        if (modelFields.isEmpty()) return null
+
+        return ExportTarget(
+            deckId = deckId,
+            modelId = modelId,
+            modelFields = modelFields,
+            fieldMappings = ankiDroidPreferences.fieldMappings().get(),
+            additionalTag = ankiDroidPreferences.additionalTag().get(),
+        )
+    }
 
     override suspend fun addCard(card: DictionaryTermCard): AnkiDroidRepository.Result = withContext(Dispatchers.IO) {
         // Check for AnkiDroid installation and card permissions, since they're needed for the API
-        if (AddContentApi.getAnkiDroidPackageName(appContext) == null ||
-            ContextCompat.checkSelfPermission(appContext, READ_WRITE_PERMISSION) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!isAnkiInstalledWithPermission()) {
             return@withContext AnkiDroidRepository.Result.NotAvailable
         }
 
         try {
-            // Get deck and model from preferences
-            val preferredDeckId = ankiDroidPreferences.deckId().get()
-            val preferredDeckName = ankiDroidPreferences.deckName().get()
-            val preferredModelId = ankiDroidPreferences.modelId().get()
-            val preferredModelName = ankiDroidPreferences.modelName().get()
-
-            val deckId = getOrCreateDeck(name = preferredDeckName, id = preferredDeckId)
+            val target = resolveExportTarget()
                 ?: return@withContext AnkiDroidRepository.Result.Error()
-
-            val modelId = getOrCreateModel(name = preferredModelName, deckId = deckId, id = preferredModelId)
-                ?: return@withContext AnkiDroidRepository.Result.Error()
-
-            // Get model fields and build content array based on field mappings
-            val modelFields = api.getFieldList(modelId)?.toList() ?: emptyList()
-            if (modelFields.isEmpty()) {
-                return@withContext AnkiDroidRepository.Result.Error()
-            }
-
-            val fieldMappings = ankiDroidPreferences.fieldMappings().get()
 
             val pictureFilename = importPicture(card.pictureUrl)
             val audioFilename = importAudio(card.audio)
 
-            val fieldValues = buildFieldValues(card, modelFields, fieldMappings, pictureFilename, audioFilename)
+            val fieldValues = buildFieldValues(card, target.modelFields, target.fieldMappings, pictureFilename, audioFilename)
 
             val tags = addAdditionalAnkiTag(
                 tags = card.tags,
-                additionalTag = ankiDroidPreferences.additionalTag().get(),
+                additionalTag = target.additionalTag,
             )
-            val added = api.addNote(modelId, deckId, fieldValues, tags)
+            val added = api.addNote(target.modelId, target.deckId, fieldValues, tags)
 
             if (added != null && added > 0) AnkiDroidRepository.Result.Added else AnkiDroidRepository.Result.Error()
         } catch (e: Exception) {
@@ -95,28 +161,61 @@ class AnkiDroidRepositoryImpl(
         }
     }
 
+    override suspend fun addCards(cards: List<DictionaryTermCard>): AnkiDroidRepository.BatchResult =
+        withContext(Dispatchers.IO) {
+            if (cards.isEmpty()) return@withContext AnkiDroidRepository.BatchResult()
+            if (!isAnkiInstalledWithPermission()) {
+                return@withContext AnkiDroidRepository.BatchResult(notAvailable = true)
+            }
+
+            val target = runCatching { resolveExportTarget() }.getOrNull()
+                ?: return@withContext AnkiDroidRepository.BatchResult(failedCount = cards.size)
+
+            executeAnkiBatchExport(
+                cards = cards,
+                isAvailable = { true },
+                findExistingExpressions = { expressions ->
+                    val duplicates = api.findDuplicateNotes(target.modelId, expressions)
+                        ?: return@executeAnkiBatchExport emptySet()
+                    buildSet {
+                        for (i in expressions.indices) {
+                            val notes = duplicates[i]
+                            if (notes != null && notes.isNotEmpty()) {
+                                add(expressions[i])
+                            }
+                        }
+                    }
+                },
+                addSingleNote = { card ->
+                    val pictureFilename = importPicture(card.pictureUrl)
+                    val audioFilename = importAudio(card.audio)
+                    val fieldValues = buildFieldValues(
+                        card = card,
+                        modelFields = target.modelFields,
+                        fieldMappings = target.fieldMappings,
+                        pictureFilename = pictureFilename,
+                        audioFilename = audioFilename,
+                    )
+                    val tags = addAdditionalAnkiTag(
+                        tags = card.tags,
+                        additionalTag = target.additionalTag,
+                    )
+                    val added = api.addNote(target.modelId, target.deckId, fieldValues, tags)
+                    added != null && added > 0
+                },
+            )
+        }
+
     override suspend fun findExistingNotes(expressions: List<String>): Set<String> = withContext(Dispatchers.IO) {
         if (expressions.isEmpty()) return@withContext emptySet()
 
-        if (AddContentApi.getAnkiDroidPackageName(appContext) == null ||
-            ContextCompat.checkSelfPermission(appContext, READ_WRITE_PERMISSION) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!isAnkiInstalledWithPermission()) {
             return@withContext emptySet()
         }
 
         try {
-            val preferredDeckId = ankiDroidPreferences.deckId().get()
-            val preferredDeckName = ankiDroidPreferences.deckName().get()
-            val preferredModelId = ankiDroidPreferences.modelId().get()
-            val preferredModelName = ankiDroidPreferences.modelName().get()
-
-            val deckId = getOrCreateDeck(name = preferredDeckName, id = preferredDeckId)
-                ?: return@withContext emptySet()
-
-            val modelId = getOrCreateModel(name = preferredModelName, deckId = deckId, id = preferredModelId)
-                ?: return@withContext emptySet()
-
-            val duplicates = api.findDuplicateNotes(modelId, expressions)
+            val target = resolveExportTarget() ?: return@withContext emptySet()
+            val duplicates = api.findDuplicateNotes(target.modelId, expressions)
                 ?: return@withContext emptySet()
 
             buildSet {
@@ -129,6 +228,61 @@ class AnkiDroidRepositoryImpl(
             }
         } catch (e: Exception) {
             emptySet()
+        }
+    }
+
+    override suspend fun getNoteFieldValues(
+        deckName: String,
+        fieldIndex: Int,
+    ): AnkiDroidRepository.NoteFieldValuesResult = withContext(Dispatchers.IO) {
+        if (deckName.isBlank()) {
+            return@withContext AnkiDroidRepository.NoteFieldValuesResult.Error(
+                IllegalArgumentException("Deck name is blank"),
+            )
+        }
+        if (fieldIndex < 0) {
+            return@withContext AnkiDroidRepository.NoteFieldValuesResult.Error(
+                IllegalArgumentException("Field index must be >= 0"),
+            )
+        }
+        if (!isAnkiInstalledWithPermission()) {
+            return@withContext AnkiDroidRepository.NoteFieldValuesResult.Unavailable
+        }
+
+        val escapedDeck = deckName.replace("\\", "\\\\").replace("\"", "\\\"")
+        val selection = "deck:\"$escapedDeck\""
+
+        try {
+            val values = LinkedHashSet<String>()
+            appContext.contentResolver.query(
+                FlashCardsContract.Note.CONTENT_URI,
+                arrayOf(FlashCardsContract.Note.FLDS),
+                selection,
+                null,
+                null,
+            )?.use { cursor ->
+                val fldsIndex = cursor.getColumnIndex(FlashCardsContract.Note.FLDS)
+                if (fldsIndex < 0) {
+                    return@withContext AnkiDroidRepository.NoteFieldValuesResult.Error(
+                        IllegalStateException("FLDS column missing from AnkiDroid Note cursor"),
+                    )
+                }
+                while (cursor.moveToNext()) {
+                    val rawFields = cursor.getString(fldsIndex) ?: continue
+                    val sanitized = AnkiFieldSanitizer.extractAndSanitize(rawFields, fieldIndex) ?: continue
+                    values.add(sanitized)
+                }
+            } ?: return@withContext AnkiDroidRepository.NoteFieldValuesResult.Unavailable
+
+            AnkiDroidRepository.NoteFieldValuesResult.Success(values.toList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            AnkiDroidRepository.NoteFieldValuesResult.Unavailable
+        } catch (e: android.os.RemoteException) {
+            AnkiDroidRepository.NoteFieldValuesResult.Error(e)
+        } catch (e: Exception) {
+            AnkiDroidRepository.NoteFieldValuesResult.Error(e)
         }
     }
 
@@ -184,7 +338,12 @@ class AnkiDroidRepositoryImpl(
             }
             importMedia(
                 uri = uri.toString(),
-                preferredName = "yomihon-${System.currentTimeMillis()}.$extension",
+                preferredName = buildAnkiMediaFilename(
+                    prefix = "yomihon",
+                    timestampMs = System.currentTimeMillis(),
+                    sequence = mediaSeq.incrementAndGet(),
+                    extension = extension,
+                ),
             )
         }.getOrNull()
     }
@@ -198,7 +357,12 @@ class AnkiDroidRepositoryImpl(
             val uri = file.getUriCompat()
             importMedia(
                 uri = uri.toString(),
-                preferredName = "yomihon-audio-${System.currentTimeMillis()}.$extension",
+                preferredName = buildAnkiMediaFilename(
+                    prefix = "yomihon-audio",
+                    timestampMs = System.currentTimeMillis(),
+                    sequence = mediaSeq.incrementAndGet(),
+                    extension = extension,
+                ),
             )
         }.getOrNull()
     }
@@ -501,126 +665,6 @@ private fun boldTarget(sentence: String, target: String): String? {
     return regex.replace(sentence) { "<b>${it.value}</b>" }
 }
 
-private data class ExpressionToken(
-    val value: String,
-    val hasKanji: Boolean,
-)
-
-private data class FuriganaParseResult(
-    val html: String,
-    val nextReadingIndex: Int,
-)
-
 internal fun formatFurigana(expression: String, reading: String): String {
-    if (reading.isBlank() || reading == expression) {
-        return expression
-    }
-
-    val tokens = tokenizeExpression(expression)
-    if (tokens.none(ExpressionToken::hasKanji)) {
-        return expression
-    }
-
-    if (tokens.size == 1 && tokens[0].hasKanji) {
-        return "<ruby>$expression<rt>$reading</rt></ruby>"
-    }
-
-    val normalizedReading = reading.normalizeKana()
-    val formatted = buildFurigana(tokens, reading, normalizedReading, tokenIndex = 0, readingIndex = 0)
-    return formatted?.takeIf { it.nextReadingIndex == reading.length }?.html ?: expression
-}
-
-private fun tokenizeExpression(expression: String): List<ExpressionToken> {
-    if (expression.isEmpty()) return emptyList()
-
-    val tokens = mutableListOf<ExpressionToken>()
-    val current = StringBuilder()
-    var currentHasKanji = expression[0].isKanjiLike()
-
-    expression.forEach { char ->
-        val hasKanji = char.isKanjiLike()
-        if (current.isNotEmpty() && hasKanji != currentHasKanji) {
-            tokens += ExpressionToken(current.toString(), currentHasKanji)
-            current.clear()
-        }
-        current.append(char)
-        currentHasKanji = hasKanji
-    }
-
-    if (current.isNotEmpty()) {
-        tokens += ExpressionToken(current.toString(), currentHasKanji)
-    }
-
-    return tokens
-}
-
-private fun buildFurigana(
-    tokens: List<ExpressionToken>,
-    reading: String,
-    normalizedReading: String,
-    tokenIndex: Int,
-    readingIndex: Int,
-): FuriganaParseResult? {
-    if (tokenIndex == tokens.size) {
-        return FuriganaParseResult(html = "", nextReadingIndex = readingIndex)
-    }
-
-    val token = tokens[tokenIndex]
-    if (!token.hasKanji) {
-        val normalizedToken = token.value.normalizeKana()
-        if (!normalizedReading.startsWith(normalizedToken, startIndex = readingIndex)) {
-            return null
-        }
-
-        val next = buildFurigana(
-            tokens = tokens,
-            reading = reading,
-            normalizedReading = normalizedReading,
-            tokenIndex = tokenIndex + 1,
-            readingIndex = readingIndex + token.value.length,
-        ) ?: return null
-
-        return FuriganaParseResult(
-            html = token.value + next.html,
-            nextReadingIndex = next.nextReadingIndex,
-        )
-    }
-
-    val minReadingEnd = readingIndex + 1
-    for (candidateEnd in minReadingEnd..reading.length) {
-        val rubyReading = reading.substring(readingIndex, candidateEnd)
-        val next = buildFurigana(
-            tokens = tokens,
-            reading = reading,
-            normalizedReading = normalizedReading,
-            tokenIndex = tokenIndex + 1,
-            readingIndex = candidateEnd,
-        ) ?: continue
-
-        return FuriganaParseResult(
-            html = "<ruby>${token.value}<rt>$rubyReading</rt></ruby>${next.html}",
-            nextReadingIndex = next.nextReadingIndex,
-        )
-    }
-
-    return null
-}
-
-private fun String.normalizeKana(): String {
-    return buildString(length) {
-        for (char in this@normalizeKana) {
-            append(char.toHiragana())
-        }
-    }
-}
-
-private fun Char.toHiragana(): Char {
-    return when (this) {
-        in '\u30A1'..'\u30F6' -> (code - 0x60).toChar()
-        else -> this
-    }
-}
-
-private fun Char.isKanjiLike(): Boolean {
-    return this == '々' || Character.UnicodeScript.of(code) == Character.UnicodeScript.HAN
+    return FuriganaFormatter.formatFurigana(expression, reading)
 }

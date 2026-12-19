@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.WindowManager
@@ -59,7 +60,16 @@ import eu.kanade.core.util.ifSourcesLoaded
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.dictionary.DictionaryPreferences
 import eu.kanade.domain.dictionary.OcrResultPresentation
+import eu.kanade.presentation.reader.CompanionPeekOverlay
+import eu.kanade.presentation.reader.FloatingPeekButton
+import eu.kanade.presentation.reader.ChapterRecapSheet
 import eu.kanade.presentation.reader.DisplayRefreshHost
+import kotlinx.coroutines.Job
+import mihon.domain.companion.service.JapaneseLearningPreferences
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import uy.kohesive.injekt.injectLazy
 import eu.kanade.presentation.reader.OcrLoadingIndicator
 import eu.kanade.presentation.reader.OcrResultOverlay
 import eu.kanade.presentation.reader.OcrResultPopupSettings
@@ -86,6 +96,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -361,6 +372,33 @@ class ReaderActivity : BaseActivity() {
                         clearActiveOcrOverlaySession()
                         toast(MR.strings.error_unknown)
                     }
+                    is ReaderViewModel.Event.ChapterRecapExportResult -> {
+                        val result = event.result
+                        when {
+                            result.notAvailable -> toast(MR.strings.anki_add_not_available)
+                            result.addedCount > 0 && (result.duplicateCount > 0 || result.failedCount > 0) -> {
+                                toast(
+                                    getString(
+                                        MR.strings.chapter_recap_export_partial.resourceId,
+                                        result.addedCount,
+                                        result.duplicateCount,
+                                        result.failedCount,
+                                    ),
+                                )
+                            }
+                            result.addedCount > 0 -> {
+                                toast(
+                                    resources.getQuantityString(
+                                        MR.plurals.chapter_recap_export_added.resourceId,
+                                        result.addedCount,
+                                        result.addedCount,
+                                    ),
+                                )
+                            }
+                            result.duplicateCount > 0 -> toast(MR.strings.anki_add_duplicate)
+                            else -> toast(MR.strings.anki_add_failed)
+                        }
+                    }
                 }
             }
             .launchIn(lifecycleScope)
@@ -389,7 +427,7 @@ class ReaderActivity : BaseActivity() {
         }
 
         LaunchedEffect(Unit) {
-            dictionarySearchScreenModel.events.collectLatest { event ->
+            dictionarySearchScreenModel.events.collect { event ->
                 when (event) {
                     is DictionarySearchScreenModel.Event.ShowError -> {
                         when (val payload = event.message) {
@@ -410,6 +448,18 @@ class ReaderActivity : BaseActivity() {
                                 toast(payload.value)
                             }
                         }
+                    }
+                    is DictionarySearchScreenModel.Event.SearchResolved -> {
+                        val dialog = viewModel.state.value.dialog as? ReaderViewModel.Dialog.OcrResult
+                        if (dialog != null && event.query == dialog.queryText) {
+                            viewModel.recordLookup(event, dialog)
+                        }
+                    }
+                    is DictionarySearchScreenModel.Event.AnkiCardAdded -> {
+                        viewModel.sessionLookupController.markManuallyExported(
+                            expression = event.expression,
+                            reading = event.reading,
+                        )
                     }
                 }
             }
@@ -510,6 +560,8 @@ class ReaderActivity : BaseActivity() {
             }
             is ReaderViewModel.Dialog.OcrResult -> {
                 val searchState by dictionarySearchScreenModel.state.collectAsState()
+                val grammarState by viewModel.grammarExplainState.collectAsState()
+                val isGrammarConfigured = viewModel.isGrammarExplainerConfigured()
                 LaunchedEffect(activeOcrOverlaySession?.selection, searchState.results?.highlightRange) {
                     updateActiveOcrOverlayHighlight(
                         activeOcrOverlaySession?.selection?.displayText?.let {
@@ -559,6 +611,27 @@ class ReaderActivity : BaseActivity() {
                         }
                     },
                     onPlayAudioClick = dictionarySearchScreenModel::fetchAndPlayAudio,
+                    grammarState = grammarState,
+                    isGrammarExplainerConfigured = isGrammarConfigured,
+                    onExplainClick = {
+                        viewModel.explainBubble(dialog, searchState.query)
+                    },
+                    onConfigureGrammarClick = {
+                        val intent = Intent(this@ReaderActivity, eu.kanade.tachiyomi.ui.main.MainActivity::class.java).apply {
+                            action = tachiyomi.core.common.Constants.SHORTCUT_JAPANESE_LEARNING
+                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        }
+                        startActivity(intent)
+                    },
+                )
+            }
+            is ReaderViewModel.Dialog.ChapterRecap -> {
+                ChapterRecapSheet(
+                    chapterId = dialog.chapterId,
+                    entries = dialog.entries,
+                    isExporting = dialog.isExporting,
+                    onExportSelected = viewModel::exportRecapEntriesToAnki,
+                    onDismissRequest = viewModel::dismissChapterRecap,
                 )
             }
             null -> {}
@@ -577,10 +650,17 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        cancelVolumeKeyPeek()
+        viewModel.companionPeekController.setPeeking(false)
         lifecycleScope.launchNonCancellable {
             viewModel.updateHistory()
         }
         super.onPause()
+    }
+
+    override fun onStop() {
+        viewModel.immersionTrackerController.onStop()
+        super.onStop()
     }
 
     /**
@@ -601,6 +681,9 @@ class ReaderActivity : BaseActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             setMenuVisibility(viewModel.state.value.menuVisible)
+        } else {
+            cancelVolumeKeyPeek()
+            viewModel.companionPeekController.setPeeking(false)
         }
     }
 
@@ -639,10 +722,65 @@ class ReaderActivity : BaseActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
+    private val japaneseLearningPreferences: JapaneseLearningPreferences by injectLazy()
+    private var volumePeekJob: Job? = null
+    private var pendingVolumeDownEvent: KeyEvent? = null
+    private var isVolumePeekTriggered = false
+    private var isReplayingVolumeEvent = false
+
+    private fun cancelVolumeKeyPeek() {
+        volumePeekJob?.cancel()
+        volumePeekJob = null
+        pendingVolumeDownEvent = null
+        isVolumePeekTriggered = false
+    }
+
     /**
      * Dispatches a key event. If the viewer doesn't handle it, call the default implementation.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val isVolumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (
+            !isReplayingVolumeEvent &&
+            isVolumeKey &&
+            japaneseLearningPreferences.bilingualPeekVolumeKey().get() &&
+            viewModel.companionPeekState.value.isAvailable
+        ) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0 && volumePeekJob == null && !isVolumePeekTriggered) {
+                        pendingVolumeDownEvent = KeyEvent(event)
+                        volumePeekJob = lifecycleScope.launch {
+                            kotlinx.coroutines.delay(ViewConfiguration.getLongPressTimeout().toLong())
+                            isVolumePeekTriggered = true
+                            pendingVolumeDownEvent = null
+                            viewModel.companionPeekController.setPeeking(true)
+                        }
+                    }
+                    return true
+                }
+                KeyEvent.ACTION_UP -> {
+                    val wasTriggered = isVolumePeekTriggered
+                    val downToReplay = pendingVolumeDownEvent
+                    cancelVolumeKeyPeek()
+                    if (wasTriggered) {
+                        viewModel.companionPeekController.setPeeking(false)
+                        return true
+                    }
+                    if (downToReplay != null) {
+                        isReplayingVolumeEvent = true
+                        try {
+                            val downHandled = viewModel.state.value.viewer?.handleKeyEvent(downToReplay) ?: false
+                            if (!downHandled) super.dispatchKeyEvent(downToReplay)
+                            val upHandled = viewModel.state.value.viewer?.handleKeyEvent(event) ?: false
+                            return upHandled || super.dispatchKeyEvent(event)
+                        } finally {
+                            isReplayingVolumeEvent = false
+                        }
+                    }
+                }
+            }
+        }
         val handled = viewModel.state.value.viewer?.handleKeyEvent(event) ?: false
         return handled || super.dispatchKeyEvent(event)
     }
@@ -752,8 +890,11 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
 
+        val companionPeekState by viewModel.companionPeekState.collectAsState()
+        val peekMode by japaneseLearningPreferences.bilingualPeekMode().collectAsState()
+
         ReaderAppBars(
-            visible = state.menuVisible,
+            visible = state.menuVisible && !companionPeekState.isPeeking,
 
             mangaTitle = state.manga?.title,
             chapterTitle = state.currentChapter?.chapter?.name,
@@ -806,7 +947,36 @@ class ReaderActivity : BaseActivity() {
             },
             onClickSettings = viewModel::openSettingsDialog,
             onClickOcr = ::enterOcrMode,
+            showCompanionOffsetStepper = companionPeekState.isAvailable,
+            companionPageOffset = companionPeekState.pageOffset,
+            onAdjustCompanionOffset = viewModel.companionPeekController::adjustOffset,
         )
+
+        if (companionPeekState.isPeeking) {
+            CompanionPeekOverlay(
+                state = companionPeekState,
+                peekMode = peekMode,
+                getCachedBitmap = viewModel.companionPeekController::getCachedBitmap,
+                putCachedBitmap = viewModel.companionPeekController::putCachedBitmap,
+                onAdjustOffset = viewModel.companionPeekController::adjustOffset,
+                onDismiss = { viewModel.companionPeekController.setPeeking(false) },
+            )
+        }
+
+        if (companionPeekState.isAvailable && (!state.menuVisible || companionPeekState.isPeeking)) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                FloatingPeekButton(
+                    peekMode = peekMode,
+                    isPeeking = companionPeekState.isPeeking,
+                    onPressChange = viewModel.companionPeekController::setPeeking,
+                    onToggle = viewModel.companionPeekController::togglePeeking,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 24.dp),
+                )
+            }
+        }
     }
 
     /**
@@ -1116,6 +1286,10 @@ class ReaderActivity : BaseActivity() {
         return captures
     }
 
+    fun onChapterTransitionSelected(transition: ChapterTransition) {
+        viewModel.onChapterTransitionSelected(transition)
+    }
+
     fun showOcrResult(selection: ReaderOcrRegionSelection) {
         if (!shouldHandleCachedOcrRegionTaps()) {
             return
@@ -1133,6 +1307,9 @@ class ReaderActivity : BaseActivity() {
             queryText = selection.queryText,
             origin = ReaderViewModel.OcrResultOrigin.CachedPageTap,
             initialSearchText = searchTextForOffset(selection.queryText, selection.initialSelectionOffset),
+            boundingBox = selection.boundingBox,
+            pageIndex = selection.page.pageIndex,
+            regionOrder = selection.regionOrder,
         )
     }
 

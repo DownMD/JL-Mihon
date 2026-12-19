@@ -24,6 +24,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
@@ -48,6 +49,11 @@ fun StatsScreenContent(
         }
         item {
             TrackerStats(state.trackers)
+        }
+        state.immersion?.let { immersion ->
+            item {
+                JapaneseImmersionStats(immersion)
+            }
         }
     }
 }
@@ -156,6 +162,33 @@ private fun LazyItemScope.TrackerStats(
             StatsItem(
                 data.trackerCount.toString(),
                 stringResource(MR.strings.label_used),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LazyItemScope.JapaneseImmersionStats(
+    data: StatsData.Immersion,
+) {
+    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    SectionCard(MR.strings.label_japanese_immersion) {
+        Row {
+            StatsItem(
+                numberFormat.format(data.todayCharacters),
+                stringResource(MR.strings.label_immersion_today),
+            )
+            StatsItem(
+                numberFormat.format(data.last7DaysCharacters),
+                stringResource(MR.strings.label_immersion_7_days),
+            )
+            StatsItem(
+                "${data.streakDays}d",
+                stringResource(MR.strings.label_immersion_streak),
+            )
+            StatsItem(
+                numberFormat.format(data.totalLookups),
+                stringResource(MR.strings.label_immersion_lookups),
             )
         }
     }

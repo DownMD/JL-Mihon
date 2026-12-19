@@ -1,15 +1,20 @@
 package mihon.domain.ocr.repository
 
+import kotlinx.coroutines.flow.SharedFlow
 import mihon.domain.ocr.model.OcrImage
 import mihon.domain.ocr.model.OcrPageResult
+import mihon.domain.ocr.model.OcrScanPriority
 
 interface OcrRepository {
+    val cachedPageUpdates: SharedFlow<Pair<Long, Int>>
+
     suspend fun recognizeText(image: OcrImage): String
 
     suspend fun scanPage(
         chapterId: Long,
         pageIndex: Int,
         image: OcrImage,
+        priority: OcrScanPriority = OcrScanPriority.NORMAL,
     ): OcrPageResult
 
     suspend fun getCachedPage(

@@ -35,6 +35,11 @@ enum class OcrTextOrientation {
     Vertical,
 }
 
+enum class OcrScanPriority {
+    NORMAL,
+    LOW,
+}
+
 data class OcrRegion(
     val order: Int,
     val text: String,

@@ -29,6 +29,7 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.presentation.manga.components.CompanionCandidate
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
@@ -51,6 +52,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
+import mihon.domain.companion.repository.CompanionMangaRepository
 import mihon.domain.ocr.interactor.GetCachedChapterIdsOcr
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
@@ -118,6 +120,8 @@ class MangaScreenModel(
     private val getCachedChapterIdsOcr: GetCachedChapterIdsOcr = Injekt.get(),
     private val ocrScanManager: OcrScanManager = Injekt.get(),
     private val updateMangaFromRemote: UpdateMangaFromRemote = Injekt.get(),
+    private val companionMangaRepository: CompanionMangaRepository = Injekt.get(),
+    private val sourceManager: SourceManager = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : StateScreenModel<MangaScreenModel.State>(State.Loading) {
 
@@ -178,6 +182,14 @@ class MangaScreenModel(
                             chapters = chapters.toChapterListItems(manga),
                         )
                     }
+                }
+        }
+
+        screenModelScope.launchIO {
+            companionMangaRepository.subscribeCompanionMangaId(mangaId)
+                .flowWithLifecycle(lifecycle)
+                .collectLatest { companionId ->
+                    updateSuccessState { it.copy(companionMangaId = companionId) }
                 }
         }
 
@@ -1098,6 +1110,10 @@ class MangaScreenModel(
         data class DuplicateManga(val manga: Manga, val duplicates: List<MangaWithChapterCount>) : Dialog
         data class Migrate(val target: Manga, val current: Manga) : Dialog
         data class SetFetchInterval(val manga: Manga) : Dialog
+        data class LinkCompanion(
+            val candidates: List<CompanionCandidate>,
+            val currentCompanionId: Long?,
+        ) : Dialog
         data object SettingsSheet : Dialog
         data object TrackSheet : Dialog
         data object FullCover : Dialog
@@ -1128,6 +1144,44 @@ class MangaScreenModel(
         updateSuccessState { it.copy(dialog = Dialog.Migrate(target = manga, current = duplicate)) }
     }
 
+    fun showLinkCompanionDialog() {
+        screenModelScope.launchIO {
+            val currentCompanionId = companionMangaRepository.getCompanionMangaId(mangaId)
+            val candidates = mangaRepository.getFavorites()
+                .filter { it.id != mangaId }
+                .sortedBy { it.title.lowercase() }
+                .map { candidate ->
+                    CompanionCandidate(
+                        manga = candidate,
+                        sourceLang = sourceManager.get(candidate.source)?.lang.orEmpty(),
+                    )
+                }
+            updateSuccessState {
+                it.copy(
+                    companionMangaId = currentCompanionId,
+                    dialog = Dialog.LinkCompanion(
+                        candidates = candidates,
+                        currentCompanionId = currentCompanionId,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun setCompanionManga(companionMangaId: Long) {
+        screenModelScope.launchIO {
+            companionMangaRepository.setCompanionManga(mangaId, companionMangaId)
+            updateSuccessState { it.copy(companionMangaId = companionMangaId, dialog = null) }
+        }
+    }
+
+    fun removeCompanionManga() {
+        screenModelScope.launchIO {
+            companionMangaRepository.removeCompanionManga(mangaId)
+            updateSuccessState { it.copy(companionMangaId = null, dialog = null) }
+        }
+    }
+
     fun setExcludedScanlators(excludedScanlators: Set<String>) {
         screenModelScope.launchIO {
             setExcludedScanlators.await(mangaId, excludedScanlators)
@@ -1152,6 +1206,7 @@ class MangaScreenModel(
             val dialog: Dialog? = null,
             val hasPromptedToAddBefore: Boolean = false,
             val hideMissingChapters: Boolean = false,
+            val companionMangaId: Long? = null,
         ) : State {
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()

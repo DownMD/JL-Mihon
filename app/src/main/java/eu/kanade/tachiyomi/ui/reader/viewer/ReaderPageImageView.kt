@@ -49,8 +49,20 @@ import eu.kanade.tachiyomi.data.ocr.buildBufferedDecoderOcrInput
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonSubsamplingImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.domain.companion.model.FuriganaMode
+import mihon.domain.companion.service.JapaneseLearningPreferences
+import mihon.domain.dictionary.interactor.SearchDictionaryTerms
+import mihon.domain.dictionary.repository.DictionaryRepository
+import mihon.domain.knownword.repository.KnownWordRepository
 import mihon.domain.ocr.model.OcrBoundingBox
+import mihon.domain.ocr.service.FuriganaFormatter
 import mihon.domain.ocr.model.OcrPageResult
 import mihon.domain.ocr.model.flattenOcrTextForQuery
 import mihon.domain.ocr.model.normalizeOcrTextForDisplay
@@ -85,6 +97,13 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private val alwaysDecodeLongStripWithSSIV by lazy {
         Injekt.get<BasePreferences>().alwaysDecodeLongStripWithSSIV.get()
     }
+    private val japaneseLearningPreferences by lazy { Injekt.get<JapaneseLearningPreferences>() }
+    private val knownWordRepository by lazy { Injekt.get<KnownWordRepository>() }
+    private val searchDictionaryTerms by lazy { Injekt.get<SearchDictionaryTerms>() }
+    private val dictionaryRepository by lazy { Injekt.get<DictionaryRepository>() }
+
+    private val readingAidsScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var readingAidsJob: Job? = null
 
     private var pageView: View? = null
     private val panelDebugOverlay = PanelDebugOverlayView(context)
@@ -452,9 +471,93 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     fun setActiveOcrOverlay(overlay: ReaderActiveOcrOverlay?) {
+        readingAidsJob?.cancel()
+        readingAidsJob = null
         activeOcrOverlay = overlay
         invalidateActiveOverlayLayout()
         invalidate()
+
+        if (overlay == null) return
+        val highlightsEnabled = japaneseLearningPreferences.knownWordHighlightsEnabled().get()
+        val furiganaOverlayEnabled = japaneseLearningPreferences.furiganaMode().get() == FuriganaMode.OVERLAY_GENERATED
+        if (
+            (!highlightsEnabled || overlay.wordSpans.isNotEmpty()) &&
+            (!furiganaOverlayEnabled || overlay.rubySpans.isNotEmpty())
+        ) {
+            return
+        }
+
+        readingAidsJob = readingAidsScope.launch {
+            val (computedWordSpans, computedRubySpans) = withContext(Dispatchers.Default) {
+                computeReadingAids(
+                    displayText = overlay.displayText,
+                    includeWords = highlightsEnabled && overlay.wordSpans.isEmpty(),
+                    includeRuby = furiganaOverlayEnabled && overlay.rubySpans.isEmpty(),
+                )
+            }
+            if (activeOcrOverlay?.page == overlay.page && activeOcrOverlay?.regionOrder == overlay.regionOrder) {
+                activeOcrOverlay = activeOcrOverlay?.copy(
+                    wordSpans = if (overlay.wordSpans.isNotEmpty()) overlay.wordSpans else computedWordSpans,
+                    rubySpans = if (overlay.rubySpans.isNotEmpty()) overlay.rubySpans else computedRubySpans,
+                )
+                invalidateActiveOverlayLayout()
+                invalidate()
+            }
+        }
+    }
+
+    private suspend fun computeReadingAids(
+        displayText: String,
+        includeWords: Boolean,
+        includeRuby: Boolean,
+    ): Pair<List<WordStatusSpan>, List<RubySpan>> {
+        val knownWords = if (includeWords) knownWordRepository.getKnownWordSet() else emptySet()
+        val needWordLookup = includeWords && knownWords.isNotEmpty()
+        if (!needWordLookup && !includeRuby) {
+            return emptyList<WordStatusSpan>() to emptyList()
+        }
+
+        val dictionaryIds = dictionaryRepository.getAllDictionaries()
+            .filter {
+                it.isEnabled && (
+                    it.sourceLanguage.isNullOrBlank() ||
+                        it.sourceLanguage == "ja" ||
+                        it.sourceLanguage == "jpn" ||
+                        it.sourceLanguage == "unrestricted"
+                    )
+            }
+            .map { it.id }
+        if (dictionaryIds.isEmpty()) return emptyList<WordStatusSpan>() to emptyList()
+
+        val tokens = searchDictionaryTerms.analyzeTextTokens(displayText, dictionaryIds)
+        val wordSpans = mutableListOf<WordStatusSpan>()
+        val rubySpans = mutableListOf<RubySpan>()
+
+        tokens.forEach { token ->
+            if (!token.isDictionaryMatch) return@forEach
+            val start = token.sourceOffset.coerceIn(0, displayText.length)
+            val end = (token.sourceOffset + token.sourceLength).coerceIn(start, displayText.length)
+            if (start >= end) return@forEach
+
+            if (needWordLookup && token.lemma !in knownWords && token.surface !in knownWords) {
+                wordSpans += WordStatusSpan(start = start, end = end, isUnknown = true)
+            }
+
+            if (includeRuby && token.reading.isNotBlank() && token.surface.any(FuriganaFormatter::isKanjiLike)) {
+                val aligned = FuriganaFormatter.alignRubySegments(token.surface, token.reading)
+                var cursor = start
+                aligned.forEach { seg ->
+                    val segEnd = (cursor + seg.text.length).coerceAtMost(end)
+                    val segReading = seg.reading
+                    if (segReading != null && cursor < segEnd) {
+                        rubySpans += RubySpan(start = cursor, end = segEnd, reading = segReading)
+                    }
+                    cursor = segEnd
+                }
+            }
+        }
+
+        return wordSpans to rubySpans
     }
 
     /**
@@ -801,6 +904,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
             displayText = overlay.displayText,
             textOrientation = overlay.textOrientation,
             highlightRange = overlay.highlightRange,
+            wordSpans = overlay.wordSpans,
+            rubySpans = overlay.rubySpans,
         )?.also {
             activeOverlayLayout = it
         }

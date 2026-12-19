@@ -2,6 +2,7 @@ package eu.kanade.domain
 
 import android.app.Application
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
+import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.download.interactor.DeleteDownload
@@ -38,6 +39,19 @@ import eu.kanade.tachiyomi.data.ocr.OcrScanNotifier
 import eu.kanade.tachiyomi.data.ocr.OcrScanStore
 import eu.kanade.tachiyomi.ui.reader.ReaderSelectionCropper
 import mihon.data.ankidroid.AnkiDroidRepositoryImpl
+import mihon.data.companion.CompanionMangaRepositoryImpl
+import mihon.data.grammar.AndroidKeystoreSecretStore
+import mihon.data.grammar.GrammarExplainerRepositoryImpl
+import mihon.data.immersion.ImmersionStatsRepositoryImpl
+import mihon.data.knownword.KnownWordRepositoryImpl
+import mihon.domain.companion.repository.CompanionMangaRepository
+import mihon.domain.companion.service.JapaneseLearningPreferences
+import mihon.domain.grammar.repository.GrammarExplainerRepository
+import mihon.domain.grammar.service.SecretStore
+import mihon.domain.immersion.interactor.GetImmersionStatsSummary
+import mihon.domain.immersion.repository.ImmersionStatsRepository
+import mihon.domain.knownword.interactor.SyncKnownWordsFromAnki
+import mihon.domain.knownword.repository.KnownWordRepository
 import mihon.data.dictionary.DictionaryParserImpl
 import mihon.data.dictionary.DictionaryRepositoryImpl
 import mihon.data.dictionary.DictionarySearchGatewayImpl
@@ -48,6 +62,7 @@ import mihon.data.extension.service.ExtensionStoreService
 import mihon.data.ocr.OcrRepositoryImpl
 import mihon.data.panel.PanelDetectionRepositoryImpl
 import mihon.domain.ankidroid.interactor.AddDictionaryCard
+import mihon.domain.ankidroid.interactor.AddDictionaryCards
 import mihon.domain.ankidroid.interactor.FindExistingAnkiNotes
 import mihon.domain.ankidroid.repository.AnkiDroidRepository
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
@@ -284,6 +299,7 @@ class DomainModule : InjektModule {
         addSingletonFactory { AnkiDroidPreferences(get()) }
         addSingletonFactory<AnkiDroidRepository> { AnkiDroidRepositoryImpl(get<Application>(), get()) }
         addFactory { AddDictionaryCard(get()) }
+        addFactory { AddDictionaryCards(get()) }
         addFactory { FindExistingAnkiNotes(get()) }
 
         addSingletonFactory<OcrRepository> {
@@ -315,5 +331,17 @@ class DomainModule : InjektModule {
         }
         addFactory { DetectPanels(get()) }
         addFactory { UpdateMangaFromRemote(get(), get(), get(), get(), get(), get(), get()) }
+
+        addSingletonFactory { JapaneseLearningPreferences(get()) }
+        addSingletonFactory<CompanionMangaRepository> { CompanionMangaRepositoryImpl(get()) }
+        addFactory { ResolveCompanionChapter(get(), get(), get(), get(), get(), get()) }
+
+        addSingletonFactory<SecretStore> { AndroidKeystoreSecretStore(get<Application>()) }
+        addSingletonFactory<GrammarExplainerRepository> { GrammarExplainerRepositoryImpl(get(), get()) }
+        addSingletonFactory<ImmersionStatsRepository> { ImmersionStatsRepositoryImpl(get()) }
+        addFactory { GetImmersionStatsSummary(get()) }
+
+        addSingletonFactory<KnownWordRepository> { KnownWordRepositoryImpl(get()) }
+        addFactory { SyncKnownWordsFromAnki(get(), get()) }
     }
 }

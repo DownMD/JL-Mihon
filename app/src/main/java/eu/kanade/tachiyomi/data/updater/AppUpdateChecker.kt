@@ -38,9 +38,9 @@ class AppUpdateChecker {
 val GITHUB_REPO: String by lazy {
     if (isPreviewBuildType) {
         // Preview builds/repo aren't available yet.
-        "yomihon/yomihon"
+        "DownMD/JL-Mihon"
     } else {
-        "yomihon/yomihon"
+        "DownMD/JL-Mihon"
     }
 }
 

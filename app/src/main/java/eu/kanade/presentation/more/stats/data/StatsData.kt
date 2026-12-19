@@ -25,4 +25,11 @@ sealed interface StatsData {
         val meanScore: Double,
         val trackerCount: Int,
     ) : StatsData
+
+    data class Immersion(
+        val todayCharacters: Long,
+        val last7DaysCharacters: Long,
+        val streakDays: Int,
+        val totalLookups: Long,
+    ) : StatsData
 }

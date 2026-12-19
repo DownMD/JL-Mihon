@@ -8,6 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,6 +21,7 @@ import mihon.domain.ocr.model.OcrImage
 import mihon.domain.ocr.model.OcrModel
 import mihon.domain.ocr.model.OcrPageResult
 import mihon.domain.ocr.model.OcrRegion
+import mihon.domain.ocr.model.OcrScanPriority
 import mihon.domain.ocr.model.OcrTextOrientation
 import mihon.domain.ocr.repository.OcrRepository
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -66,10 +70,14 @@ class OcrRepositoryImpl(
         }
     }
 
+    private val _cachedPageUpdates = MutableSharedFlow<Pair<Long, Int>>(extraBufferCapacity = 32)
+    override val cachedPageUpdates: SharedFlow<Pair<Long, Int>> = _cachedPageUpdates.asSharedFlow()
+
     private var cleanupRequested = false
 
     private var activeScanSessions = 0
     private var activeOperations = 0
+    private val failedLocalRecognizers = mutableMapOf<EngineType, Throwable>()
 
     internal enum class EngineType {
         LEGACY,
@@ -149,9 +157,12 @@ class OcrRepositoryImpl(
 
     private fun detectionEngine(): DetOcrEngine {
         return detEngine ?: (
-            if (localOcrAvailable()) {
-                UnavailableDetOcrEngine() // TODO: replace with real DetOcrEngine with a local model
+            if (localOcrAvailable() && LocalDetOcrEngine.isModelAssetPresent(context)) {
+                LocalDetOcrEngine(context, requireEnvironment())
             } else {
+                logcat(LogPriority.INFO) {
+                    "Local text detector unavailable (env=${localOcrAvailable()}, asset=${LocalDetOcrEngine.isModelAssetPresent(context)}); using UnavailableDetOcrEngine"
+                }
                 UnavailableDetOcrEngine()
             }
             ).also {
@@ -208,40 +219,45 @@ class OcrRepositoryImpl(
         chapterId: Long,
         pageIndex: Int,
         image: OcrImage,
+        priority: OcrScanPriority,
     ): OcrPageResult {
+        val queuePriority = priority.toQueuePriority()
         return withActiveOperation {
-            val result = image.useBitmap { bitmap ->
-                when (val selectedModel = ocrModelPref.get()) {
-                    OcrModel.GLENS -> scanWithGlens(
-                        chapterId = chapterId,
-                        pageIndex = pageIndex,
-                        image = bitmap,
-                        modelKey = selectedModel,
-                    )
-                    OcrModel.LEGACY -> scanLocalOrFallback(
-                        chapterId = chapterId,
-                        pageIndex = pageIndex,
-                        image = bitmap,
-                        modelKey = selectedModel,
-                        type = EngineType.LEGACY,
-                    )
-                    OcrModel.FAST -> scanLocalOrFallback(
-                        chapterId = chapterId,
-                        pageIndex = pageIndex,
-                        image = bitmap,
-                        modelKey = selectedModel,
-                        type = EngineType.FAST,
-                    )
-                    OcrModel.OWOCR -> scanOwOcrOrFallback(
-                        chapterId = chapterId,
-                        pageIndex = pageIndex,
-                        image = bitmap,
-                        modelKey = selectedModel,
-                    )
-                }
+            val result = when (val selectedModel = ocrModelPref.get()) {
+                OcrModel.GLENS -> scanWithGlens(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = image,
+                    modelKey = selectedModel,
+                    priority = queuePriority,
+                )
+                OcrModel.LEGACY -> scanLocalOrFallback(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = image,
+                    modelKey = selectedModel,
+                    type = EngineType.LEGACY,
+                    priority = queuePriority,
+                )
+                OcrModel.FAST -> scanLocalOrFallback(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = image,
+                    modelKey = selectedModel,
+                    type = EngineType.FAST,
+                    priority = queuePriority,
+                )
+                OcrModel.OWOCR -> scanOwOcrOrFallback(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = image,
+                    modelKey = selectedModel,
+                    priority = queuePriority,
+                )
             }
 
             cacheStore.upsert(result)
+            _cachedPageUpdates.tryEmit(chapterId to pageIndex)
             result
         }
     }
@@ -292,47 +308,61 @@ class OcrRepositoryImpl(
     private suspend fun scanLocalOrFallback(
         chapterId: Long,
         pageIndex: Int,
-        image: Bitmap,
+        image: OcrImage,
         modelKey: OcrModel,
         type: EngineType,
+        priority: PrioritizedTaskQueue.Priority,
     ): OcrPageResult {
-        return try {
-            scanLocally(
-                chapterId = chapterId,
-                pageIndex = pageIndex,
-                image = image,
-                modelKey = modelKey,
-                type = type,
-            )
-        } catch (e: OcrException.DetectionUnavailable) {
-            if (!useFallbackModelsPref.get()) {
-                throw e
-            }
-            logcat(LogPriority.WARN, e) {
-                "OCR scanning redirected to glens because local detection is unavailable"
-            }
-            scanWithGlens(
-                chapterId = chapterId,
-                pageIndex = pageIndex,
-                image = image,
-                modelKey = modelKey,
-            )
-        }
+        return runLocalWithFallback(
+            useFallback = { useFallbackModelsPref.get() },
+            onFallback = { error ->
+                val stage = if (error is OcrException.DetectionUnavailable) {
+                    "local detection unavailable"
+                } else {
+                    "local OCR initialization failed (${type.name.lowercase()})"
+                }
+                logcat(LogPriority.WARN, error) {
+                    "OCR scanning redirected to glens because $stage (requested=${modelKey.name})"
+                }
+            },
+            scanLocal = {
+                scanLocally(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = image,
+                    modelKey = modelKey,
+                    type = type,
+                    priority = priority,
+                )
+            },
+            scanFallback = {
+                scanWithGlens(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = image,
+                    modelKey = OcrModel.GLENS,
+                    priority = priority,
+                )
+            },
+        )
     }
 
     private suspend fun scanWithGlens(
         chapterId: Long,
         pageIndex: Int,
-        image: Bitmap,
+        image: OcrImage,
         modelKey: OcrModel,
+        priority: PrioritizedTaskQueue.Priority,
     ): OcrPageResult {
         val result = try {
-            submitTask(PrioritizedTaskQueue.Priority.NORMAL) {
-                engineLocks.withTextEngineLock(EngineType.GLENS) {
-                    val engine = glensEngine ?: GlensOcrEngine().also {
-                        glensEngine = it
+            submitTask(priority) {
+                image.useBitmap { bitmap ->
+                    engineLocks.withTextEngineLock(EngineType.GLENS) {
+                        val engine = glensEngine ?: GlensOcrEngine().also {
+                            glensEngine = it
+                        }
+                        engine.recognizePage(bitmap)
                     }
-                    engine.recognizePage(image)
                 }
             }
         } catch (error: Throwable) {
@@ -355,16 +385,19 @@ class OcrRepositoryImpl(
     private suspend fun scanWithOwOcr(
         chapterId: Long,
         pageIndex: Int,
-        image: Bitmap,
+        image: OcrImage,
         modelKey: OcrModel,
+        priority: PrioritizedTaskQueue.Priority,
     ): OcrPageResult {
         val result = try {
-            submitTask(PrioritizedTaskQueue.Priority.NORMAL) {
-                engineLocks.withTextEngineLock(EngineType.OWOCR) {
-                    val engine = owOcrEngine ?: OwOcrEngine(context).also {
-                        owOcrEngine = it
+            submitTask(priority) {
+                image.useBitmap { bitmap ->
+                    engineLocks.withTextEngineLock(EngineType.OWOCR) {
+                        val engine = owOcrEngine ?: OwOcrEngine(context).also {
+                            owOcrEngine = it
+                        }
+                        engine.recognizePage(bitmap)
                     }
-                    engine.recognizePage(image)
                 }
             }
         } catch (error: Throwable) {
@@ -387,8 +420,9 @@ class OcrRepositoryImpl(
     private suspend fun scanOwOcrOrFallback(
         chapterId: Long,
         pageIndex: Int,
-        image: Bitmap,
+        image: OcrImage,
         modelKey: OcrModel,
+        priority: PrioritizedTaskQueue.Priority,
     ): OcrPageResult {
         return try {
             scanWithOwOcr(
@@ -396,6 +430,7 @@ class OcrRepositoryImpl(
                 pageIndex = pageIndex,
                 image = image,
                 modelKey = modelKey,
+                priority = priority,
             )
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
@@ -410,44 +445,72 @@ class OcrRepositoryImpl(
                 pageIndex = pageIndex,
                 image = image,
                 modelKey = modelKey,
+                priority = priority,
             )
+        }
+    }
+
+    private suspend fun ensureLocalRecognizerReady(type: EngineType) {
+        synchronized(failedLocalRecognizers) {
+            failedLocalRecognizers[type]?.let { cause ->
+                throw OcrException.InitializationError(cause)
+            }
+        }
+        try {
+            engineLocks.withTextEngineLock(type) {
+                when (val engine = engineFor(type)) {
+                    is FastOcrEngine -> engine.ensureInitialized()
+                    is LegacyOcrEngine -> engine.ensureInitialized()
+                }
+            }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            synchronized(failedLocalRecognizers) {
+                failedLocalRecognizers[type] = e
+            }
+            if (e is OcrException.InitializationError) throw e
+            throw OcrException.InitializationError(e)
         }
     }
 
     private suspend fun scanLocally(
         chapterId: Long,
         pageIndex: Int,
-        image: Bitmap,
+        image: OcrImage,
         modelKey: OcrModel,
         type: EngineType,
+        priority: PrioritizedTaskQueue.Priority,
     ): OcrPageResult {
-        val boxes = submitTask(PrioritizedTaskQueue.Priority.NORMAL) {
-            engineLocks.withDetectionLock {
-                val engine = detectionEngine()
-                engine.detectTextRegions(image)
-            }
-        }
-            .filter(OcrBoundingBox::isValid)
+        // Check recognizer readiness before running full-page detection
+        ensureLocalRecognizerReady(type)
 
-        val regions = boxes.mapIndexedNotNull { index, box ->
-            val crop = cropBitmap(image, box) ?: return@mapIndexedNotNull null
-            try {
-                val text = submitTask(PrioritizedTaskQueue.Priority.NORMAL) {
-                    recognizeWithEngine(type, crop)
-                }.trim()
-                if (text.isBlank()) {
-                    null
-                } else {
-                    OcrRegion(
-                        order = index,
-                        text = text,
-                        boundingBox = box,
-                        textOrientation = OcrTextOrientation.Horizontal,
-                    )
-                }
-            } finally {
-                if (!crop.isRecycled) {
-                    crop.recycle()
+        val regions = submitTask(priority) {
+            image.useBitmap { bitmap ->
+                val boxes = engineLocks.withDetectionLock {
+                    val engine = detectionEngine()
+                    engine.detectTextRegions(bitmap)
+                }.filter(OcrBoundingBox::isValid)
+
+                var nextOrder = 0
+                boxes.mapNotNull { box ->
+                    val crop = cropBitmap(bitmap, box) ?: return@mapNotNull null
+                    val text = try {
+                        recognizeWithEngine(type, crop).trim()
+                    } finally {
+                        if (!crop.isRecycled) {
+                            crop.recycle()
+                        }
+                    }
+                    if (text.isBlank()) {
+                        null
+                    } else {
+                        OcrRegion(
+                            order = nextOrder++,
+                            text = text,
+                            boundingBox = box,
+                            textOrientation = YoloDetPostprocessor.inferOrientation(box, image.width, image.height),
+                        )
+                    }
                 }
             }
         }
@@ -460,6 +523,13 @@ class OcrRepositoryImpl(
             imageHeight = image.height,
             regions = regions,
         )
+    }
+
+    internal fun OcrScanPriority.toQueuePriority(): PrioritizedTaskQueue.Priority {
+        return when (this) {
+            OcrScanPriority.NORMAL -> PrioritizedTaskQueue.Priority.NORMAL
+            OcrScanPriority.LOW -> PrioritizedTaskQueue.Priority.LOW
+        }
     }
 
     private fun cropBitmap(
@@ -570,6 +640,31 @@ class OcrRepositoryImpl(
 
             detEngine?.close()
             detEngine = null
+
+            synchronized(failedLocalRecognizers) {
+                failedLocalRecognizers.clear()
+            }
+        }
+    }
+
+    internal companion object {
+        internal suspend fun runLocalWithFallback(
+            useFallback: () -> Boolean,
+            onFallback: (Throwable) -> Unit,
+            scanLocal: suspend () -> OcrPageResult,
+            scanFallback: suspend () -> OcrPageResult,
+        ): OcrPageResult {
+            return try {
+                scanLocal()
+            } catch (e: OcrException.DetectionUnavailable) {
+                if (!useFallback()) throw e
+                onFallback(e)
+                scanFallback()
+            } catch (e: OcrException.InitializationError) {
+                if (!useFallback()) throw e
+                onFallback(e)
+                scanFallback()
+            }
         }
     }
 }

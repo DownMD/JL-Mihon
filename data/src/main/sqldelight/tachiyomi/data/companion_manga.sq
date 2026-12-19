@@ -1,0 +1,46 @@
+CREATE TABLE companion_manga(
+    primary_manga_id INTEGER NOT NULL PRIMARY KEY,
+    companion_manga_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(primary_manga_id) REFERENCES mangas (_id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_manga_id) REFERENCES mangas (_id) ON DELETE CASCADE
+);
+
+CREATE TABLE chapter_page_offset(
+    primary_chapter_id INTEGER NOT NULL,
+    companion_chapter_id INTEGER NOT NULL,
+    page_offset INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(primary_chapter_id, companion_chapter_id),
+    FOREIGN KEY(primary_chapter_id) REFERENCES chapters (_id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_chapter_id) REFERENCES chapters (_id) ON DELETE CASCADE
+);
+
+getCompanionByPrimaryId:
+SELECT companion_manga_id
+FROM companion_manga
+WHERE primary_manga_id = :primaryMangaId;
+
+upsertCompanion:
+INSERT INTO companion_manga(primary_manga_id, companion_manga_id, created_at)
+VALUES (:primaryMangaId, :companionMangaId, :createdAt)
+ON CONFLICT(primary_manga_id)
+DO UPDATE SET
+    companion_manga_id = excluded.companion_manga_id,
+    created_at = excluded.created_at;
+
+deleteCompanion:
+DELETE FROM companion_manga
+WHERE primary_manga_id = :primaryMangaId;
+
+getPageOffset:
+SELECT page_offset
+FROM chapter_page_offset
+WHERE primary_chapter_id = :primaryChapterId
+AND companion_chapter_id = :companionChapterId;
+
+upsertPageOffset:
+INSERT INTO chapter_page_offset(primary_chapter_id, companion_chapter_id, page_offset)
+VALUES (:primaryChapterId, :companionChapterId, :pageOffset)
+ON CONFLICT(primary_chapter_id, companion_chapter_id)
+DO UPDATE SET
+    page_offset = excluded.page_offset;

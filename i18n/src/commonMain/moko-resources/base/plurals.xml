@@ -114,4 +114,12 @@
         <item quantity="one">%1$d update failed</item>
         <item quantity="other">%1$d updates failed</item>
     </plurals>
+    <plurals name="chapter_recap_title">
+        <item quantity="one">You looked up %1$d word this chapter</item>
+        <item quantity="other">You looked up %1$d words this chapter</item>
+    </plurals>
+    <plurals name="chapter_recap_export_added">
+        <item quantity="one">Added %1$d card to AnkiDroid</item>
+        <item quantity="other">Added %1$d cards to AnkiDroid</item>
+    </plurals>
 </resources>

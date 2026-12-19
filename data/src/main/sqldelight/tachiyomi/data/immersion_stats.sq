@@ -1,0 +1,41 @@
+CREATE TABLE daily_immersion_stats(
+    date_epoch_day INTEGER NOT NULL PRIMARY KEY,
+    characters_read INTEGER NOT NULL DEFAULT 0,
+    pages_read INTEGER NOT NULL DEFAULT 0,
+    lookups_count INTEGER NOT NULL DEFAULT 0,
+    reading_time_ms INTEGER NOT NULL DEFAULT 0
+);
+
+upsertIncrementPage:
+INSERT INTO daily_immersion_stats(date_epoch_day, characters_read, pages_read, lookups_count, reading_time_ms)
+VALUES (:dateEpochDay, :charactersRead, 1, 0, :readingTimeMs)
+ON CONFLICT(date_epoch_day)
+DO UPDATE SET
+    characters_read = characters_read + excluded.characters_read,
+    pages_read = pages_read + 1,
+    reading_time_ms = reading_time_ms + excluded.reading_time_ms;
+
+upsertIncrementLookups:
+INSERT INTO daily_immersion_stats(date_epoch_day, characters_read, pages_read, lookups_count, reading_time_ms)
+VALUES (:dateEpochDay, 0, 0, :delta, 0)
+ON CONFLICT(date_epoch_day)
+DO UPDATE SET
+    lookups_count = lookups_count + excluded.lookups_count;
+
+getStatsInRange:
+SELECT date_epoch_day, characters_read, pages_read, lookups_count, reading_time_ms
+FROM daily_immersion_stats
+WHERE date_epoch_day >= :startEpochDay
+AND date_epoch_day <= :endEpochDay
+ORDER BY date_epoch_day ASC;
+
+getActiveDaysDescending:
+SELECT date_epoch_day
+FROM daily_immersion_stats
+WHERE date_epoch_day <= :maxEpochDay
+AND (characters_read > 0 OR pages_read > 0)
+ORDER BY date_epoch_day DESC;
+
+getTotalLookups:
+SELECT COALESCE(SUM(lookups_count), 0)
+FROM daily_immersion_stats;

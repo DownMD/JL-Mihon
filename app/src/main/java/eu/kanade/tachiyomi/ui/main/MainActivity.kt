@@ -542,6 +542,14 @@ class MainActivity : BaseActivity() {
                 navigator.push(SettingsScreen())
                 null
             }
+            Constants.SHORTCUT_JAPANESE_LEARNING -> {
+                val currentSettings = navigator.lastItem as? SettingsScreen
+                if (currentSettings?.destination != SettingsScreen.Destination.JapaneseLearning.id) {
+                    navigator.popUntilRoot()
+                    navigator.push(SettingsScreen(SettingsScreen.Destination.JapaneseLearning))
+                }
+                null
+            }
             Intent.ACTION_SEARCH, Intent.ACTION_SEND, "com.google.android.gms.actions.SEARCH_ACTION" -> {
                 // If the intent match the "standard" Android search intent
                 // or the Google-specific search intent (triggered by saying or typing "search *query* on *Tachiyomi*" in Google Search/Google Assistant)

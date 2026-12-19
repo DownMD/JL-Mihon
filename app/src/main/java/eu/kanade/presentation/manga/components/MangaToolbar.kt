@@ -37,6 +37,8 @@ fun MangaToolbar(
     onClickRefresh: () -> Unit,
     onClickMigrate: (() -> Unit)?,
     onClickEditNotes: () -> Unit,
+    onClickLinkCompanion: (() -> Unit)? = null,
+    hasCompanionManga: Boolean = false,
 
     // For action mode
     actionModeCounter: Int,
@@ -146,6 +148,20 @@ fun MangaToolbar(
                             onClick = onClickEditNotes,
                         ),
                     )
+                    if (onClickLinkCompanion != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(
+                                    if (hasCompanionManga) {
+                                        MR.strings.action_change_english_companion
+                                    } else {
+                                        MR.strings.action_link_english_companion
+                                    },
+                                ),
+                                onClick = onClickLinkCompanion,
+                            ),
+                        )
+                    }
                 },
             )
         },
