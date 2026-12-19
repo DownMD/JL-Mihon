@@ -63,7 +63,12 @@ class YoloDetPostprocessorTest {
         // Target original box: [250, 400, 750, 1200] -> norm [0.25, 0.25, 0.75, 0.75]
         // In 640 letterbox pixels: x0=220, y0=160, x1=420, y1=480
         val pixelRaw = floatArrayOf(
-            220f, 160f, 420f, 480f, 0.90f, 0f,
+            220f,
+            160f,
+            420f,
+            480f,
+            0.90f,
+            0f,
         )
         val fromPixel = YoloDetPostprocessor.decodeAndFilter(
             rawOutput = pixelRaw,
@@ -75,7 +80,12 @@ class YoloDetPostprocessorTest {
         assertBoxClose(OcrBoundingBox(0.25f, 0.25f, 0.75f, 0.75f), fromPixel[0])
 
         val normRaw = floatArrayOf(
-            220f / 640f, 160f / 640f, 420f / 640f, 480f / 640f, 0.90f, 0f,
+            220f / 640f,
+            160f / 640f,
+            420f / 640f,
+            480f / 640f,
+            0.90f,
+            0f,
         )
         val fromNorm = YoloDetPostprocessor.decodeAndFilter(
             rawOutput = normRaw,
@@ -178,7 +188,8 @@ class YoloDetPostprocessorTest {
 
     @Test
     fun expandsPaddingSymmetricallyTotalTwoPercentAndClampsToUnitBounds() {
-        val unitMapping = LetterboxMapping(scale = 0.64f, padX = 0f, padY = 0f, originalWidth = 1000, originalHeight = 1000)
+        val unitMapping =
+            LetterboxMapping(scale = 0.64f, padX = 0f, padY = 0f, originalWidth = 1000, originalHeight = 1000)
         val raw = floatArrayOf(
             0f, 0f, 100f, 200f, 0.90f, 0f, // Clamped on left/top
             200f, 200f, 400f, 400f, 0.85f, 0f, // Unclamped center box

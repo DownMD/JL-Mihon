@@ -2,9 +2,9 @@ package eu.kanade.domain
 
 import android.app.Application
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
-import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
+import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
 import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.extension.interactor.GetExtensionLanguages
 import eu.kanade.domain.extension.interactor.GetExtensionSources
@@ -40,18 +40,6 @@ import eu.kanade.tachiyomi.data.ocr.OcrScanStore
 import eu.kanade.tachiyomi.ui.reader.ReaderSelectionCropper
 import mihon.data.ankidroid.AnkiDroidRepositoryImpl
 import mihon.data.companion.CompanionMangaRepositoryImpl
-import mihon.data.grammar.AndroidKeystoreSecretStore
-import mihon.data.grammar.GrammarExplainerRepositoryImpl
-import mihon.data.immersion.ImmersionStatsRepositoryImpl
-import mihon.data.knownword.KnownWordRepositoryImpl
-import mihon.domain.companion.repository.CompanionMangaRepository
-import mihon.domain.companion.service.JapaneseLearningPreferences
-import mihon.domain.grammar.repository.GrammarExplainerRepository
-import mihon.domain.grammar.service.SecretStore
-import mihon.domain.immersion.interactor.GetImmersionStatsSummary
-import mihon.domain.immersion.repository.ImmersionStatsRepository
-import mihon.domain.knownword.interactor.SyncKnownWordsFromAnki
-import mihon.domain.knownword.repository.KnownWordRepository
 import mihon.data.dictionary.DictionaryParserImpl
 import mihon.data.dictionary.DictionaryRepositoryImpl
 import mihon.data.dictionary.DictionarySearchGatewayImpl
@@ -59,6 +47,10 @@ import mihon.data.dictionary.HoshiDictionaryStore
 import mihon.data.dictionary.LegacyDictionaryArchiveBuilder
 import mihon.data.extension.repository.ExtensionStoreRepositoryImpl
 import mihon.data.extension.service.ExtensionStoreService
+import mihon.data.grammar.AndroidKeystoreSecretStore
+import mihon.data.grammar.GrammarExplainerRepositoryImpl
+import mihon.data.immersion.ImmersionStatsRepositoryImpl
+import mihon.data.knownword.KnownWordRepositoryImpl
 import mihon.data.ocr.OcrRepositoryImpl
 import mihon.data.panel.PanelDetectionRepositoryImpl
 import mihon.domain.ankidroid.interactor.AddDictionaryCard
@@ -66,6 +58,8 @@ import mihon.domain.ankidroid.interactor.AddDictionaryCards
 import mihon.domain.ankidroid.interactor.FindExistingAnkiNotes
 import mihon.domain.ankidroid.repository.AnkiDroidRepository
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
+import mihon.domain.companion.repository.CompanionMangaRepository
+import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.dictionary.audio.DictionaryAudioPlayer
 import mihon.domain.dictionary.audio.DictionaryAudioRepository
 import mihon.domain.dictionary.interactor.DictionaryInteractor
@@ -84,6 +78,12 @@ import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.domain.extension.interactor.RemoveExtensionStore
 import mihon.domain.extension.interactor.UpdateExtensionStores
 import mihon.domain.extension.repository.ExtensionStoreRepository
+import mihon.domain.grammar.repository.GrammarExplainerRepository
+import mihon.domain.grammar.service.SecretStore
+import mihon.domain.immersion.interactor.GetImmersionStatsSummary
+import mihon.domain.immersion.repository.ImmersionStatsRepository
+import mihon.domain.knownword.interactor.SyncKnownWordsFromAnki
+import mihon.domain.knownword.repository.KnownWordRepository
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.ocr.interactor.ClearCachedChapterOcr
 import mihon.domain.ocr.interactor.ClearOcrCache

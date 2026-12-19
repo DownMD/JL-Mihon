@@ -161,7 +161,8 @@ class OcrRepositoryImpl(
                 LocalDetOcrEngine(context, requireEnvironment())
             } else {
                 logcat(LogPriority.INFO) {
-                    "Local text detector unavailable (env=${localOcrAvailable()}, asset=${LocalDetOcrEngine.isModelAssetPresent(context)}); using UnavailableDetOcrEngine"
+                    "Local text detector unavailable (env=${localOcrAvailable()}, " +
+                        "asset=${LocalDetOcrEngine.isModelAssetPresent(context)}); using UnavailableDetOcrEngine"
                 }
                 UnavailableDetOcrEngine()
             }

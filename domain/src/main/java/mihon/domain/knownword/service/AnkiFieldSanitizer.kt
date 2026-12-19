@@ -6,7 +6,8 @@ package mihon.domain.knownword.service
 object AnkiFieldSanitizer {
     const val FIELD_SEPARATOR = '\u001F'
 
-    private val RT_RP_REGEX = Regex("<(rt|rp)\\b[^>]*>.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val RT_RP_REGEX =
+        Regex("<(rt|rp)\\b[^>]*>.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val HTML_TAG_REGEX = Regex("<[^>]*>")
     private val BRACKET_READING_REGEX = Regex("\\[[^\\]]*]")
     private val CLOZE_REGEX = Regex("\\{\\{c\\d+::([^:}]+)(?:::[^}]*)?}}")

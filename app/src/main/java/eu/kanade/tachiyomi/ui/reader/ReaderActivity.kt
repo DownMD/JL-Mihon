@@ -16,9 +16,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.View
 import android.view.View.LAYER_TYPE_HARDWARE
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -60,16 +61,10 @@ import eu.kanade.core.util.ifSourcesLoaded
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.dictionary.DictionaryPreferences
 import eu.kanade.domain.dictionary.OcrResultPresentation
-import eu.kanade.presentation.reader.CompanionPeekOverlay
-import eu.kanade.presentation.reader.FloatingPeekButton
 import eu.kanade.presentation.reader.ChapterRecapSheet
+import eu.kanade.presentation.reader.CompanionPeekOverlay
 import eu.kanade.presentation.reader.DisplayRefreshHost
-import kotlinx.coroutines.Job
-import mihon.domain.companion.service.JapaneseLearningPreferences
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
-import uy.kohesive.injekt.injectLazy
+import eu.kanade.presentation.reader.FloatingPeekButton
 import eu.kanade.presentation.reader.OcrLoadingIndicator
 import eu.kanade.presentation.reader.OcrResultOverlay
 import eu.kanade.presentation.reader.OcrResultPopupSettings
@@ -118,6 +113,7 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -129,6 +125,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.dictionary.model.DictionaryTerm
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
@@ -141,6 +138,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.injectLazy
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlin.math.max
@@ -617,7 +615,10 @@ class ReaderActivity : BaseActivity() {
                         viewModel.explainBubble(dialog, searchState.query)
                     },
                     onConfigureGrammarClick = {
-                        val intent = Intent(this@ReaderActivity, eu.kanade.tachiyomi.ui.main.MainActivity::class.java).apply {
+                        val intent = Intent(
+                            this@ReaderActivity,
+                            eu.kanade.tachiyomi.ui.main.MainActivity::class.java,
+                        ).apply {
                             action = tachiyomi.core.common.Constants.SHORTCUT_JAPANESE_LEARNING
                             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                         }

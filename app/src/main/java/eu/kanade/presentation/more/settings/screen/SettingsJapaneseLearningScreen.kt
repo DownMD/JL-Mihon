@@ -136,8 +136,10 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                     Preference.PreferenceItem.ListPreference(
                         preference = preferences.bilingualPeekMode(),
                         entries = persistentMapOf(
-                            BilingualPeekMode.HOLD_TO_PEEK to stringResource(MR.strings.pref_jl_bilingual_peek_mode_hold),
-                            BilingualPeekMode.TAP_TO_TOGGLE to stringResource(MR.strings.pref_jl_bilingual_peek_mode_tap),
+                            BilingualPeekMode.HOLD_TO_PEEK to
+                                stringResource(MR.strings.pref_jl_bilingual_peek_mode_hold),
+                            BilingualPeekMode.TAP_TO_TOGGLE to
+                                stringResource(MR.strings.pref_jl_bilingual_peek_mode_tap),
                         ),
                         title = stringResource(MR.strings.pref_jl_bilingual_peek_mode),
                         enabled = peekEnabled,
@@ -229,7 +231,8 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                         preference = preferences.furiganaMode(),
                         entries = persistentMapOf(
                             FuriganaMode.OFF to stringResource(MR.strings.pref_jl_furigana_mode_off),
-                            FuriganaMode.OVERLAY_GENERATED to stringResource(MR.strings.pref_jl_furigana_mode_overlay_generated),
+                            FuriganaMode.OVERLAY_GENERATED to
+                                stringResource(MR.strings.pref_jl_furigana_mode_overlay_generated),
                         ),
                         title = stringResource(MR.strings.pref_jl_furigana_mode),
                     ),
@@ -369,7 +372,9 @@ private fun KnownWordSyncDialog(
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text(text = stringResource(MR.strings.pref_jl_known_word_sync_deck_label)) },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = deckMenuExpanded) },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = deckMenuExpanded)
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
@@ -394,7 +399,9 @@ private fun KnownWordSyncDialog(
                             value = fieldIndexText,
                             onValueChange = { value -> fieldIndexText = value.filter { it.isDigit() } },
                             singleLine = true,
-                            label = { Text(text = stringResource(MR.strings.pref_jl_known_word_sync_field_index_label)) },
+                            label = {
+                                Text(text = stringResource(MR.strings.pref_jl_known_word_sync_field_index_label))
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

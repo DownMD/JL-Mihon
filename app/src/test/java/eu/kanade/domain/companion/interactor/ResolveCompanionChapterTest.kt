@@ -117,8 +117,20 @@ class ResolveCompanionChapterTest {
     @Test
     fun `prefers downloaded chapter over newer non-downloaded chapter`() = runTest {
         val jpChapter = Chapter.create().copy(id = 10L, mangaId = 1L, chapterNumber = 7.0)
-        val downloadedOlder = Chapter.create().copy(id = 21L, mangaId = 2L, name = "Ch 7 A", chapterNumber = 7.0, dateUpload = 100L)
-        val newerRemote = Chapter.create().copy(id = 22L, mangaId = 2L, name = "Ch 7 B", chapterNumber = 7.0, dateUpload = 999L)
+        val downloadedOlder = Chapter.create().copy(
+            id = 21L,
+            mangaId = 2L,
+            name = "Ch 7 A",
+            chapterNumber = 7.0,
+            dateUpload = 100L,
+        )
+        val newerRemote = Chapter.create().copy(
+            id = 22L,
+            mangaId = 2L,
+            name = "Ch 7 B",
+            chapterNumber = 7.0,
+            dateUpload = 999L,
+        )
 
         coEvery { companionRepo.getCompanionMangaId(1L) } returns 2L
         coEvery { getManga.await(2L) } returns enManga

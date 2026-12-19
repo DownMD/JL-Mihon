@@ -7,13 +7,36 @@
 
 A fork of [Yomihon](https://github.com/yomihon/yomihon) (built on [Mihon](https://github.com/mihonapp/mihon)) designed for reading Japanese manga with fast on-device OCR, instant bilingual peek, AnkiDroid integration, AI grammar explanations, and immersion tracking.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/DownMD/JL-Mihon/build.yml?labelColor=27303D)](https://github.com/DownMD/JL-Mihon/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/DownMD/JL-Mihon?maxAge=3600&label=Release&labelColor=06599d&color=043b69)](https://github.com/DownMD/JL-Mihon/releases/latest)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-0877d2?labelColor=27303D)](./LICENSE)
+<p>
+  <a href="https://github.com/DownMD/JL-Mihon/releases/latest"><img src="https://img.shields.io/github/v/release/DownMD/JL-Mihon?style=flat-square&logo=github" alt="Latest Release" /></a>
+  <a href="https://github.com/DownMD/JL-Mihon/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/DownMD/JL-Mihon/build.yml?branch=main&style=flat-square&logo=githubactions&label=CI" alt="CI Status" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square" alt="License: Apache 2.0" /></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+</p>
 
-*Requires Android 8.0 or higher.*
+<p>
+  <a href="https://github.com/DownMD/JL-Mihon/releases/latest">
+    <img src="https://img.shields.io/badge/Download_Latest_APK-Releases-E05D44?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+  </a>
+</p>
+
+*Pick `arm64-v8a` for most modern Android phones, or `universal` if unsure.*
 
 </div>
+
+---
+
+## Mihon vs. Yomihon vs. JL-Mihon
+
+| Feature | Mihon | Yomihon | JL-Mihon |
+| :--- | :---: | :---: | :---: |
+| **Core Reader & Extensions** | ✅ | ✅ | ✅ |
+| **Built-in Japanese OCR & Dictionary** | ❌ | ✅ | ✅ |
+| **JP/EN Companion Peek + dHash Auto-Align** | ❌ | ❌ | ✅ |
+| **Background Pre-OCR & Chapter Recap** | ❌ | ❌ | ✅ |
+| **AI Grammar Explainer (BYO Gemini/OpenAI Key) & Immersion Stats** | ❌ | ❌ | ✅ |
+| **AnkiDroid Known-Word Underlines & Auto-Generated Furigana** | ❌ | ❌ | ✅ |
+| **On-Device Offline LiteRT Detection** | ❌ | ❌ | ✅ |
 
 ---
 
@@ -33,19 +56,21 @@ JL-Mihon adds five Japanese-learning workflows on top of Mihon and Yomihon:
 
 ## Screenshots
 
-| Library | Settings → Japanese Learning |
+| Library (Dark Mode) | Settings → Japanese Learning |
 | :---: | :---: |
-| ![Library Dark](docs/qa/screenshots/01_library_dark.png) | ![Japanese Learning Settings](docs/qa/screenshots/settings_jl_top_dark_polished.png) |
+| ![Library Dark Mode](docs/qa/screenshots/01_library_dark.png) | ![Japanese Learning Settings](docs/qa/screenshots/settings_jl_top_dark_polished.png) |
 
 | Companion Peek | Immersion Stats Card |
 | :---: | :---: |
-| ![Companion Peek](docs/qa/screenshots/reader_peek_dark.png) | ![Immersion Stats](docs/qa/screenshots/phase3_stats_card.png) |
+| ![Companion Peek](docs/qa/screenshots/reader_peek_dark.png) | ![Immersion Stats Card](docs/qa/screenshots/phase3_stats_card.png) |
 
 ---
 
 ## Quick-Start Setup
 
-1. **Install the APK:** Download the latest release from [GitHub Releases](https://github.com/DownMD/JL-Mihon/releases/latest) (`arm64-v8a` for most modern phones, or `universal` if unsure).
+> **Disclaimer:** **JL-Mihon does not host, bundle, or distribute any manga.** Bring your own local files or configure third-party sources compatible with Mihon.
+
+1. **Install the APK:** Download the latest release from [GitHub Releases](https://github.com/DownMD/JL-Mihon/releases/latest) (`arm64-v8a` for most modern phones, or `universal` if unsure). If prompted by Android, enable **Install unknown apps** for your browser or file manager to sideload the APK.
 2. **Add Manga (Local or Online):**
    - For local manga, select a storage folder during onboarding and place chapters under `<storage>/local/<Title>/<Chapter>/`.
    - For online manga, configure your preferred Mihon-compatible extension repositories.

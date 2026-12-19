@@ -9,11 +9,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
-import mihon.domain.companion.repository.CompanionMangaRepository
-import mihon.domain.companion.service.JapaneseLearningPreferences
-import tachiyomi.domain.chapter.interactor.GetChapter
 import eu.kanade.domain.chapter.model.toDbChapter
+import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
@@ -67,6 +64,8 @@ import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
 import mihon.domain.ankidroid.interactor.AddDictionaryCards
 import mihon.domain.ankidroid.repository.AnkiDroidRepository
+import mihon.domain.companion.repository.CompanionMangaRepository
+import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.grammar.repository.GrammarExplainerRepository
 import mihon.domain.grammar.service.SecretStore
 import mihon.domain.immersion.repository.ImmersionStatsRepository
@@ -84,6 +83,7 @@ import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.ChapterUpdate

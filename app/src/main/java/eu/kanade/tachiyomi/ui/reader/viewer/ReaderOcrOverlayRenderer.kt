@@ -450,7 +450,16 @@ internal class ReaderOcrOverlayRenderer(
 
         var textSizePx = maxTextSizePx
         while (textSizePx >= minTextSizePx) {
-            val layout = createVerticalLayout(bubbleRect, contentRect, displayText, highlightRange, wordSpans, rubySpans, textSizePx)
+            val layout =
+                createVerticalLayout(
+                    bubbleRect,
+                    contentRect,
+                    displayText,
+                    highlightRange,
+                    wordSpans,
+                    rubySpans,
+                    textSizePx,
+                )
             if (layout != null) {
                 return layout
             }

@@ -122,7 +122,11 @@ class SearchDictionaryTerms(
                             isValidMatch(dbTerm, candidatesForTerm)
                         }
                         if (validTerm != null) {
-                            val sourceLen = mapNormalizedPrefixLengthToSourceLength(remaining, substring, Script.JAPANESE)
+                            val sourceLen = mapNormalizedPrefixLengthToSourceLength(
+                                remaining,
+                                substring,
+                                Script.JAPANESE,
+                            )
                                 .coerceAtLeast(1)
                             matchedToken = TokenMatch(
                                 surface = substring,

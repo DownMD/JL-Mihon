@@ -168,8 +168,8 @@ class ImmersionTrackerControllerTest {
 
     private class FakeOcrRepository : OcrRepository {
         private val pages = mutableMapOf<Pair<Long, Int>, OcrPageResult>()
-        private val _updates = MutableSharedFlow<Pair<Long, Int>>(extraBufferCapacity = 8)
-        override val cachedPageUpdates: SharedFlow<Pair<Long, Int>> = _updates.asSharedFlow()
+        private val _cachedPageUpdates = MutableSharedFlow<Pair<Long, Int>>(extraBufferCapacity = 8)
+        override val cachedPageUpdates: SharedFlow<Pair<Long, Int>> = _cachedPageUpdates.asSharedFlow()
 
         fun put(result: OcrPageResult) {
             pages[result.chapterId to result.pageIndex] = result
@@ -177,7 +177,7 @@ class ImmersionTrackerControllerTest {
 
         suspend fun putAndEmit(result: OcrPageResult) {
             put(result)
-            _updates.emit(result.chapterId to result.pageIndex)
+            _cachedPageUpdates.emit(result.chapterId to result.pageIndex)
         }
 
         override suspend fun getCachedPage(chapterId: Long, pageIndex: Int): OcrPageResult? =

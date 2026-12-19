@@ -209,7 +209,8 @@ class ReaderPreOcrControllerTest {
     fun `trips disabledForSession on DetectionUnavailable and pauses for cooldown on ConnectionError`() = runTest {
         var nowMs = 1_000L
 
-        coEvery { scanPageOcr.await(50L, any(), any(), any()) } throws OcrException.ConnectionError(RuntimeException("offline"))
+        coEvery { scanPageOcr.await(50L, any(), any(), any()) } throws
+            OcrException.ConnectionError(RuntimeException("offline"))
 
         val controller = createController(clockMs = { nowMs })
         try {

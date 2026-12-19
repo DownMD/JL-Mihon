@@ -62,10 +62,10 @@ import mihon.domain.dictionary.interactor.SearchDictionaryTerms
 import mihon.domain.dictionary.repository.DictionaryRepository
 import mihon.domain.knownword.repository.KnownWordRepository
 import mihon.domain.ocr.model.OcrBoundingBox
-import mihon.domain.ocr.service.FuriganaFormatter
 import mihon.domain.ocr.model.OcrPageResult
 import mihon.domain.ocr.model.flattenOcrTextForQuery
 import mihon.domain.ocr.model.normalizeOcrTextForDisplay
+import mihon.domain.ocr.service.FuriganaFormatter
 import mihon.domain.panel.model.DebugPanelDetection
 import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil

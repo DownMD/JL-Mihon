@@ -147,7 +147,8 @@ class AnkiDroidRepositoryImpl(
             val pictureFilename = importPicture(card.pictureUrl)
             val audioFilename = importAudio(card.audio)
 
-            val fieldValues = buildFieldValues(card, target.modelFields, target.fieldMappings, pictureFilename, audioFilename)
+            val fieldValues =
+                buildFieldValues(card, target.modelFields, target.fieldMappings, pictureFilename, audioFilename)
 
             val tags = addAdditionalAnkiTag(
                 tags = card.tags,

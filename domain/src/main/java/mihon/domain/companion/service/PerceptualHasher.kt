@@ -37,10 +37,22 @@ object PerceptualHasher {
         val luma = DoubleArray(HASH_WIDTH * HASH_HEIGHT)
         var sum = 0.0
         for (y in 0 until HASH_HEIGHT) {
-            val srcY = if (height == HASH_HEIGHT) y else ((y + 0.5) * height / HASH_HEIGHT).toInt().coerceIn(0, height - 1)
+            val srcY = if (height ==
+                HASH_HEIGHT
+            ) {
+                y
+            } else {
+                ((y + 0.5) * height / HASH_HEIGHT).toInt().coerceIn(0, height - 1)
+            }
             val rowOffset = srcY * width
             for (x in 0 until HASH_WIDTH) {
-                val srcX = if (width == HASH_WIDTH) x else ((x + 0.5) * width / HASH_WIDTH).toInt().coerceIn(0, width - 1)
+                val srcX = if (width ==
+                    HASH_WIDTH
+                ) {
+                    x
+                } else {
+                    ((x + 0.5) * width / HASH_WIDTH).toInt().coerceIn(0, width - 1)
+                }
                 val argb = pixels[rowOffset + srcX]
                 val r = (argb ushr 16) and 0xFF
                 val g = (argb ushr 8) and 0xFF

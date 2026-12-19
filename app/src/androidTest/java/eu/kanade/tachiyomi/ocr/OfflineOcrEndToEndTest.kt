@@ -25,62 +25,69 @@ class OfflineOcrEndToEndTest {
     @Test
     fun offlineScanPageUsesLocalDetectorAndFastRecognizerAndCachesResult() {
         runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-        // Confirm all 3 model assets are bundled inside app.yomihon.dev
-        val detAssets = context.assets.list("ocr_det")?.toSet() ?: emptySet()
-        assertTrue("Missing ocr_det/model.tflite", "model.tflite" in detAssets)
-        val fastAssets = context.assets.list("ocr_fast")?.toSet() ?: emptySet()
-        assertTrue("Missing ocr_fast/encoder.tflite", "encoder.tflite" in fastAssets)
-        assertTrue("Missing ocr_fast/decoder.tflite", "decoder.tflite" in fastAssets)
+            // Confirm all 3 model assets are bundled inside app.yomihon.dev
+            val detAssets = context.assets.list("ocr_det")?.toSet() ?: emptySet()
+            assertTrue("Missing ocr_det/model.tflite", "model.tflite" in detAssets)
+            val fastAssets = context.assets.list("ocr_fast")?.toSet() ?: emptySet()
+            assertTrue("Missing ocr_fast/encoder.tflite", "encoder.tflite" in fastAssets)
+            assertTrue("Missing ocr_fast/decoder.tflite", "decoder.tflite" in fastAssets)
 
-        // Force FAST local OCR with fallback strictly disabled (zero network calls)
-        val prefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
-        prefs.edit()
-            .putString("pref_ocr_model", OcrModel.FAST.name)
-            .putBoolean("pref_use_fallback_models", false)
-            .commit()
+            // Force FAST local OCR with fallback strictly disabled (zero network calls)
+            val prefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString("pref_ocr_model", OcrModel.FAST.name)
+                .putBoolean("pref_use_fallback_models", false)
+                .commit()
 
-        val bitmap = createSyntheticJapaneseMangaPage(1000, 1400)
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        val ocrImage = OcrImage(bitmap.width, bitmap.height, pixels)
-        bitmap.recycle()
+            val bitmap = createSyntheticJapaneseMangaPage(1000, 1400)
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            val ocrImage = OcrImage(bitmap.width, bitmap.height, pixels)
+            bitmap.recycle()
 
-        val repo = OcrRepositoryImpl(context)
-        try {
-            val chapterId = 999999L
-            val pageIndex = 0
-            val start = System.nanoTime()
-            val result = repo.scanPage(
-                chapterId = chapterId,
-                pageIndex = pageIndex,
-                image = ocrImage,
-                priority = OcrScanPriority.NORMAL,
-            )
-            val elapsedMs = (System.nanoTime() - start) / 1_000_000
+            val repo = OcrRepositoryImpl(context)
+            try {
+                val chapterId = 999999L
+                val pageIndex = 0
+                val start = System.nanoTime()
+                val result = repo.scanPage(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    image = ocrImage,
+                    priority = OcrScanPriority.NORMAL,
+                )
+                val elapsedMs = (System.nanoTime() - start) / 1_000_000
 
-            Log.i(
-                TAG,
-                "E2E_RESULT model=${result.ocrModel} elapsedMs=$elapsedMs regions=${result.regions.size} text='${result.text}'",
-            )
-            result.regions.forEach { r ->
                 Log.i(
                     TAG,
-                    "REGION[${r.order}] orient=${r.textOrientation} box=(${"%.3f".format(r.boundingBox.left)},${"%.3f".format(r.boundingBox.top)},${"%.3f".format(r.boundingBox.right)},${"%.3f".format(r.boundingBox.bottom)}) text='${r.text}'",
+                    "E2E_RESULT model=${result.ocrModel} elapsedMs=$elapsedMs " +
+                        "regions=${result.regions.size} text='${result.text}'",
                 )
+                result.regions.forEach { r ->
+                    Log.i(
+                        TAG,
+                        "REGION[${r.order}] orient=${r.textOrientation} " +
+                            "box=(${"%.3f".format(r.boundingBox.left)},${"%.3f".format(r.boundingBox.top)}," +
+                            "${"%.3f".format(r.boundingBox.right)},${"%.3f".format(r.boundingBox.bottom)}) " +
+                            "text='${r.text}'",
+                    )
+                }
+
+                assertEquals("Expected local FAST model, not cloud fallback", OcrModel.FAST, result.ocrModel)
+
+                val cached = repo.getCachedPage(chapterId, pageIndex)
+                assertTrue("Expected result cached in ocr_cache.db", cached != null)
+                assertEquals(OcrModel.FAST, cached!!.ocrModel)
+                assertEquals(result.regions.size, cached.regions.size)
+                Log.i(
+                    TAG,
+                    "CACHE_VERIFIED chapterId=$chapterId pageIndex=$pageIndex cachedRegions=${cached.regions.size}",
+                )
+            } finally {
+                repo.cleanup()
             }
-
-            assertEquals("Expected local FAST model, not cloud fallback", OcrModel.FAST, result.ocrModel)
-
-            val cached = repo.getCachedPage(chapterId, pageIndex)
-            assertTrue("Expected result cached in ocr_cache.db", cached != null)
-            assertEquals(OcrModel.FAST, cached!!.ocrModel)
-            assertEquals(result.regions.size, cached.regions.size)
-            Log.i(TAG, "CACHE_VERIFIED chapterId=$chapterId pageIndex=$pageIndex cachedRegions=${cached.regions.size}")
-        } finally {
-            repo.cleanup()
-        }
         }
     }
 

@@ -121,7 +121,13 @@ internal object YoloDetPostprocessor {
 
         val candidates = when (layout) {
             OutputLayout.NMS_BAKED_XYXY -> decodeNmsBaked(rawOutput, outputShape[1], mapping, config)
-            OutputLayout.RAW_TRANSPOSED_XYWH -> decodeRawTransposed(rawOutput, outputShape[1], outputShape[2], mapping, config)
+            OutputLayout.RAW_TRANSPOSED_XYWH -> decodeRawTransposed(
+                rawOutput,
+                outputShape[1],
+                outputShape[2],
+                mapping,
+                config,
+            )
         }
 
         if (candidates.isEmpty()) {

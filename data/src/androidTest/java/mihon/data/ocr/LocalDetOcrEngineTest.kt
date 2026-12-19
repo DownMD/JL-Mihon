@@ -63,8 +63,14 @@ class LocalDetOcrEngineTest {
                     "BOX[$idx] l=${"%.4f".format(box.left)} t=${"%.4f".format(box.top)} " +
                         "r=${"%.4f".format(box.right)} b=${"%.4f".format(box.bottom)}",
                 )
-                assertTrue("Box $idx left/right invalid: $box", box.left in 0f..1f && box.right in 0f..1f && box.left < box.right)
-                assertTrue("Box $idx top/bottom invalid: $box", box.top in 0f..1f && box.bottom in 0f..1f && box.top < box.bottom)
+                assertTrue(
+                    "Box $idx left/right invalid: $box",
+                    box.left in 0f..1f && box.right in 0f..1f && box.left < box.right,
+                )
+                assertTrue(
+                    "Box $idx top/bottom invalid: $box",
+                    box.top in 0f..1f && box.bottom in 0f..1f && box.top < box.bottom,
+                )
             }
         } finally {
             engine.close()
