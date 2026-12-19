@@ -103,22 +103,22 @@ jobs:
         run: |
           set -e
 
-          mv app/build/outputs/apk/release/app-armeabi-v7a-release.apk yomihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
-          mv app/build/outputs/apk/release/app-arm64-v8a-release.apk yomihon-arm64-v8a-${{ needs.get_tag.outputs.tag }}.apk
-          mv app/build/outputs/apk/release/app-x86-release.apk yomihon-x86-${{ needs.get_tag.outputs.tag }}.apk
-          mv app/build/outputs/apk/release/app-x86_64-release.apk yomihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
-          mv app/build/outputs/apk/release/app-universal-release.apk yomihon-universal-${{ needs.get_tag.outputs.tag }}.apk
+          mv app/build/outputs/apk/release/app-armeabi-v7a-release.apk jl-mihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
+          mv app/build/outputs/apk/release/app-arm64-v8a-release.apk jl-mihon-arm64-v8a-${{ needs.get_tag.outputs.tag }}.apk
+          mv app/build/outputs/apk/release/app-x86-release.apk jl-mihon-x86-${{ needs.get_tag.outputs.tag }}.apk
+          mv app/build/outputs/apk/release/app-x86_64-release.apk jl-mihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
+          mv app/build/outputs/apk/release/app-universal-release.apk jl-mihon-universal-${{ needs.get_tag.outputs.tag }}.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: yomihon
+          name: jl-mihon
           path: |
-            yomihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-arm64-v8a-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-x86-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-universal-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-arm64-v8a-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-x86-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-universal-${{ needs.get_tag.outputs.tag }}.apk
 
   build_foss:
     if: github.repository == 'DownMD/JL-Mihon'
@@ -159,13 +159,13 @@ jobs:
         run: |
           set -e
 
-          mv app/build/outputs/apk/foss/app-universal-foss.apk yomihon-${{ needs.get_tag.outputs.tag }}-foss.apk
+          mv app/build/outputs/apk/foss/app-universal-foss.apk jl-mihon-${{ needs.get_tag.outputs.tag }}-foss.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: yomihon-foss
-          path: yomihon-${{ needs.get_tag.outputs.tag }}-foss.apk
+          name: jl-mihon-foss
+          path: jl-mihon-${{ needs.get_tag.outputs.tag }}-foss.apk
 
   release:
     if: github.repository == 'DownMD/JL-Mihon'
@@ -186,8 +186,8 @@ jobs:
         with:
           failOnError: false
           name: |
-            yomihon
-            yomihon-foss
+            jl-mihon
+            jl-mihon-foss
             ocr-models
 
       - name: Create GitHub Release
@@ -206,14 +206,14 @@ jobs:
 
             > [!TIP]
             >
-            > ### If you are unsure which version to download then go with `yomihon-universal-${{ needs.get_tag.outputs.tag }}.apk`
+            > ### If you are unsure which version to download then go with `jl-mihon-universal-${{ needs.get_tag.outputs.tag }}.apk` (or `arm64-v8a` for most modern phones).
           files: |
-            yomihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-arm64-v8a-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-x86-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-universal-${{ needs.get_tag.outputs.tag }}.apk
-            yomihon-${{ needs.get_tag.outputs.tag }}-foss.apk
+            jl-mihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-arm64-v8a-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-x86-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-universal-${{ needs.get_tag.outputs.tag }}.apk
+            jl-mihon-${{ needs.get_tag.outputs.tag }}-foss.apk
           draft: true
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}
