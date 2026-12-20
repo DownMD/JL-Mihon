@@ -36,3 +36,6 @@ data/src/main/assets/ocr_det/*.tflite
 *.dll
 *.lib
 *.pch
+
+# Local agent instructions
+AGENTS.md
