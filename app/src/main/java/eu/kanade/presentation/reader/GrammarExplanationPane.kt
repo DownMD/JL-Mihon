@@ -3,6 +3,7 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,7 +59,18 @@ fun GrammarExplanationPane(
                     }
                 }
             }
-            state is GrammarExplainUiState.Loading || state is GrammarExplainUiState.Idle -> {
+            state is GrammarExplainUiState.Idle -> {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    OutlinedButton(onClick = onRetry) {
+                        Text(text = stringResource(MR.strings.ocr_tab_explain))
+                    }
+                }
+            }
+            state is GrammarExplainUiState.Loading -> {
                 Column(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -102,8 +114,17 @@ fun GrammarExplanationPane(
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
                     )
-                    OutlinedButton(onClick = onRetry) {
-                        Text(text = stringResource(MR.strings.ocr_explain_retry))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    ) {
+                        if (state.httpCode == 400 || state.httpCode == 401 || state.httpCode == 403) {
+                            Button(onClick = onConfigureClick) {
+                                Text(text = stringResource(MR.strings.ocr_explain_configure))
+                            }
+                        }
+                        OutlinedButton(onClick = onRetry) {
+                            Text(text = stringResource(MR.strings.ocr_explain_retry))
+                        }
                     }
                 }
             }

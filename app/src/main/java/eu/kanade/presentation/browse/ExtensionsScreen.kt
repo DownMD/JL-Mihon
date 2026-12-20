@@ -98,7 +98,7 @@ fun ExtensionScreen(
                 val msg = if (!searchQuery.isNullOrEmpty()) {
                     MR.strings.no_results_found
                 } else {
-                    MR.strings.empty_screen
+                    MR.strings.extensionStoresScreen_emptyLabel
                 }
                 EmptyScreen(
                     stringRes = msg,

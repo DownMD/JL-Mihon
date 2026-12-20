@@ -141,4 +141,32 @@ class OcrLocalFallbackTest {
         assertSame(cancelError, caughtCancel)
         assertEquals(0, fallbackCalls)
     }
+
+    @Test
+    fun classifyFailureReasonDistinguishesNetworkMissingModelAndEngineErrors() {
+        val networkError = OcrException.InitializationError(java.net.UnknownHostException("Unable to resolve host"))
+        assertEquals(
+            OcrException.InitializationFailureReason.NETWORK_ERROR,
+            networkError.classifyFailureReason(),
+        )
+
+        val missingModelError = OcrException.InitializationError(
+            java.io.FileNotFoundException("ocr_fast/encoder.tflite"),
+        )
+        assertEquals(
+            OcrException.InitializationFailureReason.MISSING_MODEL,
+            missingModelError.classifyFailureReason(),
+        )
+
+        val engineError = OcrException.InitializationError(IllegalStateException("LiteRT init failed"))
+        assertEquals(
+            OcrException.InitializationFailureReason.ENGINE_ERROR,
+            engineError.classifyFailureReason(),
+        )
+
+        assertEquals(
+            OcrException.InitializationFailureReason.ENGINE_ERROR,
+            OcrException.InitializationError().classifyFailureReason(),
+        )
+    }
 }

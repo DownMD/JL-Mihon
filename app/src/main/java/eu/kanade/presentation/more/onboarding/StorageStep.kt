@@ -69,6 +69,14 @@ internal class StorageStep : OnboardingStep {
                 Text(stringResource(MR.strings.onboarding_storage_action_select))
             }
 
+            if (!_isComplete) {
+                Text(
+                    text = stringResource(MR.strings.onboarding_storage_selection_required),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,

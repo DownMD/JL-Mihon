@@ -127,6 +127,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.dictionary.model.DictionaryTerm
+import mihon.domain.ocr.exception.OcrException
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
@@ -356,19 +357,27 @@ class ReaderActivity : BaseActivity() {
                     }
                     ReaderViewModel.Event.OcrNoTextFound -> {
                         clearActiveOcrOverlaySession()
-                        toast(MR.strings.no_results_found)
+                        toast(MR.strings.ocr_no_text_found)
                     }
                     ReaderViewModel.Event.OcrMemoryError -> {
                         clearActiveOcrOverlaySession()
                         toast(MR.strings.ocr_memory_error)
                     }
-                    ReaderViewModel.Event.OcrInitializationError -> {
+                    is ReaderViewModel.Event.OcrInitializationError -> {
                         clearActiveOcrOverlaySession()
-                        toast(MR.strings.ocr_initialization_error)
+                        val messageRes = when (event.reason) {
+                            OcrException.InitializationFailureReason.NETWORK_ERROR ->
+                                MR.strings.ocr_initialization_network_error
+                            OcrException.InitializationFailureReason.MISSING_MODEL ->
+                                MR.strings.ocr_initialization_missing_model
+                            OcrException.InitializationFailureReason.ENGINE_ERROR ->
+                                MR.strings.ocr_initialization_error
+                        }
+                        toast(messageRes)
                     }
                     ReaderViewModel.Event.OcrError -> {
                         clearActiveOcrOverlaySession()
-                        toast(MR.strings.error_unknown)
+                        toast(MR.strings.ocr_error_retry_hint)
                     }
                     is ReaderViewModel.Event.ChapterRecapExportResult -> {
                         val result = event.result
@@ -624,6 +633,16 @@ class ReaderActivity : BaseActivity() {
                         }
                         startActivity(intent)
                     },
+                    onOpenDictionarySettings = {
+                        val intent = Intent(
+                            this@ReaderActivity,
+                            eu.kanade.tachiyomi.ui.main.MainActivity::class.java,
+                        ).apply {
+                            action = tachiyomi.core.common.Constants.SHORTCUT_DICTIONARY
+                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        }
+                        startActivity(intent)
+                    },
                 )
             }
             is ReaderViewModel.Dialog.ChapterRecap -> {
@@ -631,7 +650,19 @@ class ReaderActivity : BaseActivity() {
                     chapterId = dialog.chapterId,
                     entries = dialog.entries,
                     isExporting = dialog.isExporting,
+                    exportError = dialog.exportError,
+                    isAnkiUnavailable = dialog.isAnkiUnavailable,
                     onExportSelected = viewModel::exportRecapEntriesToAnki,
+                    onOpenAnkiSettings = {
+                        val intent = Intent(
+                            this@ReaderActivity,
+                            eu.kanade.tachiyomi.ui.main.MainActivity::class.java,
+                        ).apply {
+                            action = tachiyomi.core.common.Constants.SHORTCUT_ANKI
+                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        }
+                        startActivity(intent)
+                    },
                     onDismissRequest = viewModel::dismissChapterRecap,
                 )
             }

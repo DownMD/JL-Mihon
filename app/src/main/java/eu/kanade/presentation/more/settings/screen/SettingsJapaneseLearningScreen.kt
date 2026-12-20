@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -11,6 +14,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -41,6 +48,9 @@ import mihon.domain.companion.model.BilingualPeekMode
 import mihon.domain.companion.model.FuriganaMode
 import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.grammar.model.AiProvider
+import mihon.domain.grammar.model.GrammarExplanationContext
+import mihon.domain.grammar.model.GrammarExplanationResult
+import mihon.domain.grammar.repository.GrammarExplainerRepository
 import mihon.domain.grammar.service.SecretStore
 import mihon.domain.knownword.interactor.SyncKnownWordsFromAnki
 import mihon.domain.knownword.repository.KnownWordRepository
@@ -64,13 +74,18 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
         val ankiDroidRepository = remember { Injekt.get<AnkiDroidRepository>() }
         val knownWordRepository = remember { Injekt.get<KnownWordRepository>() }
         val syncKnownWordsFromAnki = remember { Injekt.get<SyncKnownWordsFromAnki>() }
+        val grammarExplainerRepository = remember { Injekt.get<GrammarExplainerRepository>() }
+        val coroutineScope = rememberCoroutineScope()
         val peekEnabled by preferences.bilingualPeekEnabled().collectAsState()
         val aiProvider by preferences.aiProvider().collectAsState()
+        val knownWordHighlightsEnabled by preferences.knownWordHighlightsEnabled().collectAsState()
 
         var keyRevision by remember { mutableIntStateOf(0) }
         var showApiKeyDialog by remember { mutableStateOf(false) }
         var showKnownWordSyncDialog by remember { mutableStateOf(false) }
         var knownWordCount by remember { mutableLongStateOf(0L) }
+        var isTestingAiConnection by remember { mutableStateOf(false) }
+        var aiTestStatus by remember(aiProvider, keyRevision) { mutableStateOf<String?>(null) }
 
         LaunchedEffect(showKnownWordSyncDialog) {
             knownWordCount = withContext(Dispatchers.IO) {
@@ -176,6 +191,16 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                         subtitle = stringResource(MR.strings.pref_jl_ankidroid_mapping_summary),
                         onClick = { navigator.push(SettingsAnkiScreen) },
                     ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = "OCR Engine & Queue",
+                        subtitle = "Choose offline/online OCR models and auto-scan settings",
+                        onClick = { navigator.push(eu.kanade.tachiyomi.ui.download.OcrQueueScreen) },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = "Dictionaries & Popup Style",
+                        subtitle = "Import Yomitan dictionaries and customize popup layout",
+                        onClick = { navigator.push(SettingsDictionaryScreen) },
+                    ),
                 ),
             ),
             Preference.PreferenceGroup(
@@ -204,8 +229,56 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                     Preference.PreferenceItem.EditTextPreference(
                         preference = preferences.aiEndpointUrl(),
                         title = stringResource(MR.strings.pref_jl_ai_endpoint_url),
+                        subtitle = if (aiProvider == AiProvider.OPENAI_COMPATIBLE) {
+                            "e.g. https://api.openai.com/v1"
+                        } else {
+                            null
+                        },
                         canBeBlank = true,
                         enabled = aiProvider == AiProvider.OPENAI_COMPATIBLE,
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = "Test Connection",
+                        subtitle = when {
+                            isTestingAiConnection -> "Testing connection…"
+                            aiTestStatus != null -> aiTestStatus
+                            else -> "Send a tiny test prompt to verify your API key and model"
+                        },
+                        enabled = !isTestingAiConnection && (
+                            (aiProvider == AiProvider.GEMINI && hasApiKey) ||
+                                (
+                                    aiProvider == AiProvider.OPENAI_COMPATIBLE &&
+                                        preferences.aiEndpointUrl().get().isNotBlank() &&
+                                        preferences.aiOpenAiModelName().get().isNotBlank()
+                                    )
+                            ),
+                        onClick = {
+                            if (isTestingAiConnection) return@TextPreference
+                            isTestingAiConnection = true
+                            coroutineScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    grammarExplainerRepository.explain(
+                                        GrammarExplanationContext(
+                                            targetText = "こんにちは",
+                                            neighborTexts = emptyList(),
+                                        ),
+                                    )
+                                }
+                                aiTestStatus = when (result) {
+                                    is GrammarExplanationResult.Success -> "Connection OK"
+                                    is GrammarExplanationResult.Error -> when {
+                                        result.httpCode == 400 || result.httpCode == 401 || result.httpCode == 403 ->
+                                            "Failed: invalid API key or model (HTTP ${result.httpCode})"
+                                        result.httpCode == 429 ->
+                                            "Failed: rate limit reached (HTTP 429)"
+                                        result.reason == mihon.domain.grammar.model.GrammarErrorReason.NETWORK_ERROR ->
+                                            "Failed: no internet or endpoint unreachable"
+                                        else -> result.message ?: "Connection failed"
+                                    }
+                                }
+                                isTestingAiConnection = false
+                            }
+                        },
                     ),
                 ),
             ),
@@ -224,7 +297,14 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_jl_known_word_sync),
-                        subtitle = stringResource(MR.strings.pref_jl_known_word_sync_summary, knownWordCount),
+                        subtitle = if (knownWordHighlightsEnabled && knownWordCount == 0L) {
+                            "${stringResource(
+                                MR.strings.pref_jl_known_word_sync_summary,
+                                knownWordCount,
+                            )} — Sync AnkiDroid to avoid underlining every word"
+                        } else {
+                            stringResource(MR.strings.pref_jl_known_word_sync_summary, knownWordCount)
+                        },
                         onClick = { showKnownWordSyncDialog = true },
                     ),
                     Preference.PreferenceItem.ListPreference(
@@ -251,6 +331,7 @@ private fun ApiKeyInputDialog(
     onClear: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
@@ -262,8 +343,22 @@ private fun ApiKeyInputDialog(
                     singleLine = true,
                     label = { Text(text = title) },
                     placeholder = { Text(text = "Paste API key") },
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (showKey) "Hide API key" else "Show API key",
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "For Gemini, create an API key in Google AI Studio. " +
+                        "For OpenAI-compatible endpoints, paste your provider's key.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (hasExistingKey) {
                     TextButton(onClick = onClear) {
@@ -433,7 +528,21 @@ private fun KnownWordSyncDialog(
                         isSyncing = false
                         statusMessage = when {
                             result.unavailable -> syncUnavailableMsg
-                            result.error != null -> syncErrorMsg
+                            result.error != null -> {
+                                val errorMsg = result.error?.message.orEmpty()
+                                when {
+                                    errorMsg.contains("field", ignoreCase = true) ||
+                                        errorMsg.contains("index", ignoreCase = true) ||
+                                        errorMsg.contains("bounds", ignoreCase = true) ->
+                                        "Invalid field index for this deck. Try 0 (usually Word/Expression)."
+                                    errorMsg.contains("empty", ignoreCase = true) ->
+                                        "Selected deck has no cards to sync."
+                                    else -> syncErrorMsg
+                                }
+                            }
+                            result.syncedCount == 0 ->
+                                "No words found in \"$selectedDeck\" (field $fieldIndex). " +
+                                    "Check deck name and field index."
                             else -> {
                                 onSynced(result.syncedCount)
                                 String.format(syncDoneFmt, result.syncedCount)

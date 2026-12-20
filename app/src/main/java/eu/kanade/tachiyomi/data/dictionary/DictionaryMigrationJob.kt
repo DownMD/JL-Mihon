@@ -101,14 +101,15 @@ class DictionaryMigrationJob(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Dictionary migration failed for ${currentDictionary.title}" }
                     updateStatus(
                         dictionary = currentDictionary,
                         state = DictionaryMigrationState.ERROR,
                         stage = DictionaryMigrationStage.ERROR,
                         completed = completed,
                         total = dictionaries.size,
-                        progressText = e.message ?: stageDisplayName(DictionaryMigrationStage.ERROR),
-                        error = e.message ?: "Migration failed",
+                        progressText = stageDisplayName(DictionaryMigrationStage.ERROR),
+                        error = "Dictionary update failed. Please try again or re-import the dictionary.",
                     )
                     throw e
                 }

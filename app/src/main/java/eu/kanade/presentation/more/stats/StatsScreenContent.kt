@@ -41,6 +41,11 @@ fun StatsScreenContent(
         item {
             OverviewSection(state.overview)
         }
+        state.immersion?.let { immersion ->
+            item {
+                JapaneseImmersionStats(immersion)
+            }
+        }
         item {
             TitlesStats(state.titles)
         }
@@ -49,11 +54,6 @@ fun StatsScreenContent(
         }
         item {
             TrackerStats(state.trackers)
-        }
-        state.immersion?.let { immersion ->
-            item {
-                JapaneseImmersionStats(immersion)
-            }
         }
     }
 }

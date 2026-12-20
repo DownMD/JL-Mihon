@@ -978,7 +978,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 logcat(LogPriority.ERROR, e) { "Cannot recognize text: OCR engine failed to initialize" }
                 withUIContext {
                     mutableState.update { it.copy(isProcessingOcr = false) }
-                    eventChannel.send(Event.OcrInitializationError)
+                    eventChannel.send(Event.OcrInitializationError(e.classifyFailureReason()))
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "OCR processing failed" }
@@ -1092,16 +1092,43 @@ class ReaderViewModel @JvmOverloads constructor(
         if (recapDialog.isExporting || selectedEntries.isEmpty()) return
 
         mutableState.update {
-            it.copy(dialog = recapDialog.copy(isExporting = true))
+            it.copy(
+                dialog = recapDialog.copy(
+                    isExporting = true,
+                    exportError = null,
+                    isAnkiUnavailable = false,
+                ),
+            )
         }
 
         viewModelScope.launchIO {
             val result = addDictionaryCards(selectedEntries.map { it.termCard })
-            sessionLookupController.deleteCropFiles(recapDialog.entries)
-            mutableState.update {
-                if (it.dialog is Dialog.ChapterRecap) it.copy(dialog = null) else it
+            val allSucceeded = !result.notAvailable && result.failedCount == 0
+            if (allSucceeded) {
+                sessionLookupController.deleteCropFiles(recapDialog.entries)
+                mutableState.update {
+                    if (it.dialog is Dialog.ChapterRecap) it.copy(dialog = null) else it
+                }
+                eventChannel.send(Event.ChapterRecapExportResult(result))
+            } else {
+                val errorText = when {
+                    result.notAvailable ->
+                        "AnkiDroid is not available. Install AnkiDroid or grant permission in Settings."
+                    result.addedCount > 0 ->
+                        "Added ${result.addedCount}, failed ${result.failedCount}. Tap Retry to try again."
+                    else -> "Failed to export cards to AnkiDroid. Tap Retry or check AnkiDroid settings."
+                }
+                mutableState.update {
+                    val current = it.dialog as? Dialog.ChapterRecap ?: return@update it
+                    it.copy(
+                        dialog = current.copy(
+                            isExporting = false,
+                            exportError = errorText,
+                            isAnkiUnavailable = result.notAvailable,
+                        ),
+                    )
+                }
             }
-            eventChannel.send(Event.ChapterRecapExportResult(result))
         }
     }
 
@@ -1293,6 +1320,8 @@ class ReaderViewModel @JvmOverloads constructor(
             val chapterName: String,
             val entries: List<ChapterLookupEntry>,
             val isExporting: Boolean = false,
+            val exportError: String? = null,
+            val isAnkiUnavailable: Boolean = false,
         ) : Dialog
     }
 
@@ -1312,7 +1341,7 @@ class ReaderViewModel @JvmOverloads constructor(
         data class CopyImage(val uri: Uri) : Event
         data object OcrNoTextFound : Event
         data object OcrMemoryError : Event
-        data object OcrInitializationError : Event
+        data class OcrInitializationError(val reason: OcrException.InitializationFailureReason) : Event
         data object OcrError : Event
         data class ChapterRecapExportResult(val result: AnkiDroidRepository.BatchResult) : Event
     }

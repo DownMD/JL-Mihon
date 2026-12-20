@@ -71,13 +71,14 @@ internal class LegacyOcrEngine(
         if (initialized) return
         inferenceMutex.withLock {
             if (!initialized) {
-                val ok = init()
-                if (!ok) throw OcrException.InitializationError()
+                init().getOrElse { cause ->
+                    throw OcrException.InitializationError(cause)
+                }
             }
         }
     }
 
-    private fun init(): Boolean {
+    private fun init(): Result<Unit> {
         fun initModels(accelerator: Accelerator) {
             val encoderOptions = CompiledModel.Options(accelerator)
             val decoderOptions = CompiledModel.Options(accelerator)
@@ -129,11 +130,11 @@ internal class LegacyOcrEngine(
             }
 
             initialized = true
-            true
+            Result.success(Unit)
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Failed to initialize OCR (legacy) models" }
             closeInternal()
-            false
+            Result.failure(e)
         }
     }
 

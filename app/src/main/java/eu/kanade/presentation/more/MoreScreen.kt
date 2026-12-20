@@ -113,7 +113,7 @@ fun MoreScreen(
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.label_text_recognition),
                     subtitle = when (ocrQueueState) {
-                        OcrQueueState.Stopped -> null
+                        OcrQueueState.Stopped -> "OCR model & scan settings"
                         is OcrQueueState.Paused -> {
                             val pending = ocrQueueState.pending
                             if (pending == 0) {
@@ -173,13 +173,6 @@ fun MoreScreen(
                     title = stringResource(MR.strings.label_settings),
                     icon = Icons.Outlined.Settings,
                     onPreferenceClick = onClickSettings,
-                )
-            }
-            item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.label_support_us),
-                    icon = Icons.Default.VolunteerActivism,
-                    onPreferenceClick = onClickSupport,
                 )
             }
             item {

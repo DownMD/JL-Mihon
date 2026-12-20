@@ -49,7 +49,9 @@ fun OnboardingScreen(
     InfoScreen(
         icon = Icons.Outlined.RocketLaunch,
         headingText = stringResource(MR.strings.onboarding_heading),
-        subtitleText = stringResource(MR.strings.onboarding_description),
+        subtitleText = "Step ${currentStep + 1} of ${steps.size} • ${stringResource(
+            MR.strings.onboarding_description,
+        )}",
         acceptText = stringResource(
             if (isLastStep) {
                 MR.strings.onboarding_action_finish

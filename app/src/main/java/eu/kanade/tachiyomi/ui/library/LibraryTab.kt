@@ -169,6 +169,11 @@ data object LibraryTab : Tab {
                         modifier = Modifier.padding(contentPadding),
                         actions = listOf(
                             EmptyScreenAction(
+                                stringRes = MR.strings.browse,
+                                icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                                onClick = { navigator.push(eu.kanade.tachiyomi.ui.browse.BrowseTab) },
+                            ),
+                            EmptyScreenAction(
                                 stringRes = MR.strings.getting_started_guide,
                                 icon = Icons.AutoMirrored.Outlined.HelpOutline,
                                 onClick = { handler.openUri(GETTING_STARTED_URL) },

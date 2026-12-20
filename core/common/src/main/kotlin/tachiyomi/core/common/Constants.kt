@@ -1,8 +1,8 @@
 package tachiyomi.core.common
 
 object Constants {
-    const val URL_HELP = "https://yomihon.github.io/docs/guides/troubleshooting/"
-    const val URL_HELP_UPCOMING = "https://yomihon.github.io/docs/faq/updates/upcoming"
+    const val URL_HELP = "https://github.com/DownMD/JL-Mihon#readme"
+    const val URL_HELP_UPCOMING = "https://github.com/DownMD/JL-Mihon/releases"
     const val URL_DONATE_PATREON = "https://patreon.com/mihon/membership"
     const val URL_DONATE_OPENCOLLECTIVE = "https://opencollective.com/mihon/contribute"
     const val URL_DISCORD = "https://discord.com/invite/TXvTZdBuQa"
@@ -20,4 +20,6 @@ object Constants {
     const val SHORTCUT_EXTENSIONS = "eu.kanade.tachiyomi.EXTENSIONS"
     const val SHORTCUT_DOWNLOADS = "eu.kanade.tachiyomi.SHOW_DOWNLOADS"
     const val SHORTCUT_JAPANESE_LEARNING = "eu.kanade.tachiyomi.SHOW_JAPANESE_LEARNING_SETTINGS"
+    const val SHORTCUT_DICTIONARY = "eu.kanade.tachiyomi.SHOW_DICTIONARY_SETTINGS"
+    const val SHORTCUT_ANKI = "eu.kanade.tachiyomi.SHOW_ANKI_SETTINGS"
 }

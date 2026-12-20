@@ -124,8 +124,6 @@ object SettingsDictionaryScreen : Screen {
         ) { uri ->
             if (uri != null) {
                 screenModel.importDictionaryFromUri(uri)
-            } else {
-                context.toast(MR.strings.file_null_uri_error)
             }
         }
 
@@ -193,6 +191,11 @@ object SettingsDictionaryScreen : Screen {
                 // Recommended Dictionaries
                 item {
                     var recommendedExpanded by rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(state.isLoading, state.dictionaries.isEmpty()) {
+                        if (!state.isLoading && state.dictionaries.isEmpty()) {
+                            recommendedExpanded = true
+                        }
+                    }
                     val icon = if (recommendedExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
 
                     Card(
@@ -254,7 +257,7 @@ object SettingsDictionaryScreen : Screen {
                 item {
                     Card(
                         onClick = {
-                            uriHandler.openUri("https://yomihon.github.io/docs/guides/dictionaries")
+                            uriHandler.openUri("https://github.com/DownMD/JL-Mihon#readme")
                         },
                         colors = CardDefaults.outlinedCardColors(),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -335,6 +338,7 @@ object SettingsDictionaryScreen : Screen {
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
                         }
                     }

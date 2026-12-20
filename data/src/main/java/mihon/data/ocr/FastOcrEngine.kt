@@ -137,13 +137,14 @@ internal class FastOcrEngine(
         if (initialized) return
         inferenceMutex.withLock {
             if (!initialized) {
-                val ok = init()
-                if (!ok) throw OcrException.InitializationError()
+                init().getOrElse { cause ->
+                    throw OcrException.InitializationError(cause)
+                }
             }
         }
     }
 
-    private fun init(): Boolean {
+    private fun init(): Result<Unit> {
         return try {
             val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
             val encoderOptions = CompiledModel.Options(Accelerator.CPU).apply {
@@ -230,11 +231,11 @@ internal class FastOcrEngine(
 
             initialized = true
             logcat(LogPriority.INFO) { "OCR (fast) models initialized (CPU threads=$cpuThreads)" }
-            true
+            Result.success(Unit)
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Failed to initialize OCR (fast) models" }
             closeInternal()
-            false
+            Result.failure(e)
         }
     }
 

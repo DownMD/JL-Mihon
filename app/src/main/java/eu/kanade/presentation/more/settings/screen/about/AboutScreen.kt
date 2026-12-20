@@ -161,7 +161,7 @@ object AboutScreen : Screen() {
                 item {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.privacy_policy),
-                        onPreferenceClick = { uriHandler.openUri("https://yomihon.github.io/privacy/") },
+                        onPreferenceClick = { uriHandler.openUri("https://github.com/DownMD/JL-Mihon#readme") },
                     )
                 }
 
@@ -175,7 +175,7 @@ object AboutScreen : Screen() {
                         LinkIcon(
                             label = stringResource(MR.strings.website),
                             icon = Icons.Outlined.Public,
-                            url = "https://yomihon.github.io/",
+                            url = "https://github.com/DownMD/JL-Mihon",
                         )
                         LinkIcon(
                             label = "Discord",

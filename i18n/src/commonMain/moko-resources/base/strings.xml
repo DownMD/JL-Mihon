@@ -447,10 +447,10 @@
     <string name="pref_long_tap_ocr">Activate OCR on long tap</string>
     <string name="pref_long_tap_ocr_summary">Overrides default long tap action</string>
     <string name="pref_ocr_model">Text recognition model</string>
-    <string name="ocr_model_legacy">Legacy</string>
-    <string name="ocr_model_fast">Fast (Experimental)</string>
-    <string name="ocr_model_glens">Online</string>
-    <string name="ocr_model_owocr">OwOCR (Self-hosted)</string>
+    <string name="ocr_model_legacy">Offline (Standard)</string>
+    <string name="ocr_model_fast">Offline (Fast / Beta)</string>
+    <string name="ocr_model_glens">Online (Google Lens)</string>
+    <string name="ocr_model_owocr">Self-hosted (OwOCR)</string>
     <string name="pref_owocr_address">OwOCR Server Address</string>
     <string name="pref_owocr_address_summary">WebSocket URL of your self-hosted OwOCR instance</string>
     <string name="pref_owocr_address_note">You will need to configure your host's IP and make sure OwOCR is running with \"owocr -r websocket -w websocket\" or via the installer package, with read and write to websocket. Set the output format to JSON and use a proper model to process full pages with OwOCR.</string>
@@ -1248,6 +1248,10 @@
     <string name="error_unknown">Unknown OCR Error Occurred</string>
     <string name="ocr_memory_error">Not Enough Memory to Run OCR</string>
     <string name="ocr_initialization_error">OCR Initialization Failed</string>
+    <string name="ocr_initialization_network_error">OCR failed: no internet/DNS connection to reach the online model</string>
+    <string name="ocr_initialization_missing_model">OCR failed: local model files are missing or could not be loaded</string>
+    <string name="ocr_no_text_found">No Japanese text detected in selection</string>
+    <string name="ocr_error_retry_hint">OCR failed — try selecting a tighter text area</string>
 
     <!-- Monetary support -->
     <string name="supportUsScreen.perks">Patrons get access to exclusive channels, with more perks to come.</string>
@@ -1264,7 +1268,7 @@
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
     <string name="pref_category_japanese_learning">Japanese Learning</string>
-    <string name="pref_category_japanese_learning_summary">Bilingual peek and immersion settings</string>
+    <string name="pref_category_japanese_learning_summary">Bilingual peek, OCR, AI grammar, furigana &amp; stats</string>
     <string name="pref_jl_bilingual_peek_group">Bilingual Peek</string>
     <string name="pref_jl_bilingual_peek_enabled">Enable JP / EN Companion Mode</string>
     <string name="pref_jl_bilingual_peek_enabled_summary">Allow peeking at a paired English chapter while reading Japanese raws</string>
@@ -1277,13 +1281,13 @@
     <string name="action_change_english_companion">Change English Companion</string>
     <string name="action_unlink_companion">Unlink Companion</string>
     <string name="companion_search_hint">Search library manga…</string>
-    <string name="companion_no_candidates">No matching library manga found</string>
+    <string name="companion_no_candidates">No matching library manga found. Add the English version to your Library first to link it here.</string>
     <string name="action_peek_english">Peek English</string>
     <string name="companion_en_offset">EN Offset: %1$s</string>
     <string name="companion_no_matching_page">No matching English page</string>
     <string name="pref_jl_ocr_mining_group">OCR &amp; Mining</string>
-    <string name="pref_jl_background_pre_ocr_enabled">Background Pre-OCR Next 2 Pages</string>
-    <string name="pref_jl_background_pre_ocr_enabled_summary">Silently pre-scan the next 2 Japanese pages (may use network OCR when local detection is unavailable)</string>
+    <string name="pref_jl_background_pre_ocr_enabled">Pre-Scan Upcoming Pages</string>
+    <string name="pref_jl_background_pre_ocr_enabled_summary">Scan the next 2 Japanese pages in the background for faster lookups (uses online OCR if offline scan is unavailable)</string>
     <string name="pref_jl_chapter_recap_enabled">Show End-of-Chapter Lookup Recap</string>
     <string name="pref_jl_chapter_recap_enabled_summary">Review looked-up words at chapter end and batch export to AnkiDroid</string>
     <string name="pref_jl_ankidroid_mapping">AnkiDroid Deck &amp; Field Mapping</string>
@@ -1307,8 +1311,8 @@
     <string name="pref_jl_reading_aids_stats_group">Reading Aids &amp; Stats</string>
     <string name="pref_jl_track_immersion_stats">Track Japanese Character Count</string>
     <string name="pref_jl_track_immersion_stats_summary">Count Hiragana, Katakana, and kanji read on Japanese pages after 3 seconds</string>
-    <string name="pref_jl_auto_align_pages_enabled">Auto-Align Pages (dHash)</string>
-    <string name="pref_jl_auto_align_pages_enabled_summary">Estimate initial JP–EN page offset for local or downloaded chapters using 64-bit dHash</string>
+    <string name="pref_jl_auto_align_pages_enabled">Auto-Match Page Numbers</string>
+    <string name="pref_jl_auto_align_pages_enabled_summary">Automatically align Japanese and English pages for local or downloaded chapters</string>
     <string name="pref_jl_known_word_highlights_enabled">Highlight Unknown Words</string>
     <string name="pref_jl_known_word_highlights_enabled_summary">Underline unknown words inside the active OCR overlay using your synced AnkiDroid vocabulary</string>
     <string name="pref_jl_known_word_sync">Sync Known Words (AnkiDroid)</string>
@@ -1318,14 +1322,14 @@
     <string name="pref_jl_known_word_sync_open_settings">Open AnkiDroid Settings</string>
     <string name="pref_jl_known_word_sync_empty_decks">No AnkiDroid decks found.</string>
     <string name="pref_jl_known_word_sync_deck_label">Deck</string>
-    <string name="pref_jl_known_word_sync_field_index_label">Field index (0-based)</string>
+    <string name="pref_jl_known_word_sync_field_index_label">Field index (0 = first field, usually Word/Expression)</string>
     <string name="pref_jl_known_word_sync_now">Sync Now</string>
     <string name="pref_jl_known_word_sync_syncing">Syncing…</string>
     <string name="pref_jl_known_word_sync_done">Synced %1$d words from AnkiDroid.</string>
     <string name="pref_jl_known_word_sync_error">Sync failed. Existing known words were kept.</string>
     <string name="pref_jl_furigana_mode">Furigana Mode</string>
     <string name="pref_jl_furigana_mode_off">Off</string>
-    <string name="pref_jl_furigana_mode_overlay_generated">Overlay Generated</string>
+    <string name="pref_jl_furigana_mode_overlay_generated">Show above kanji (auto-generated)</string>
     <string name="ocr_tab_dictionary">Dictionary</string>
     <string name="ocr_tab_explain">Explain</string>
     <string name="ocr_explain_loading">Explaining grammar…</string>
@@ -1333,8 +1337,8 @@
     <string name="ocr_explain_configure">Configure</string>
     <string name="ocr_explain_retry">Retry</string>
     <string name="label_japanese_immersion">Japanese Immersion</string>
-    <string name="label_immersion_today">Today</string>
-    <string name="label_immersion_7_days">7 Days</string>
+    <string name="label_immersion_today">Chars Today</string>
+    <string name="label_immersion_7_days">Chars (7d)</string>
     <string name="label_immersion_streak">Streak</string>
     <string name="label_immersion_lookups">Lookups</string>
 </resources>

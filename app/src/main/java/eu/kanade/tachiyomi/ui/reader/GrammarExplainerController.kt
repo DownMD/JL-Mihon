@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.grammar.model.AiProvider
+import mihon.domain.grammar.model.GrammarErrorReason
 import mihon.domain.grammar.model.GrammarExplanationResult
 import mihon.domain.grammar.repository.GrammarExplainerRepository
 import mihon.domain.grammar.service.JapaneseGrammarContextBuilder
@@ -23,7 +24,11 @@ sealed interface GrammarExplainUiState {
     data object Idle : GrammarExplainUiState
     data object Loading : GrammarExplainUiState
     data class Success(val text: String) : GrammarExplainUiState
-    data class Error(val message: String) : GrammarExplainUiState
+    data class Error(
+        val message: String,
+        val reason: GrammarErrorReason = GrammarErrorReason.HTTP_ERROR,
+        val httpCode: Int? = null,
+    ) : GrammarExplainUiState
 }
 
 class GrammarExplainerController(
@@ -123,8 +128,19 @@ class GrammarExplainerController(
                         _state.value = GrammarExplainUiState.Success(result.text)
                     }
                     is GrammarExplanationResult.Error -> {
+                        val friendlyMessage = when {
+                            result.reason == GrammarErrorReason.NETWORK_ERROR ->
+                                "No internet connection or provider unreachable. Check your connection and retry."
+                            result.httpCode == 429 ->
+                                "Rate limit reached. Wait a few seconds and retry."
+                            result.httpCode == 400 || result.httpCode == 401 || result.httpCode == 403 ->
+                                "Invalid API key or model. Check your AI settings."
+                            else -> result.message ?: "Failed to explain grammar."
+                        }
                         _state.value = GrammarExplainUiState.Error(
-                            result.message ?: "Failed to explain grammar.",
+                            message = friendlyMessage,
+                            reason = result.reason,
+                            httpCode = result.httpCode,
                         )
                     }
                 }

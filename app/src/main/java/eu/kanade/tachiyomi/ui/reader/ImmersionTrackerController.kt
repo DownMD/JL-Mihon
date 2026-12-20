@@ -12,10 +12,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.immersion.repository.ImmersionStatsRepository
 import mihon.domain.immersion.service.JapaneseCharacterCounter
 import mihon.domain.ocr.repository.OcrRepository
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.source.local.LocalSource
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
@@ -74,8 +76,9 @@ class ImmersionTrackerController(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
                 // Immersion tracking must never interrupt reading.
+                logcat(LogPriority.WARN, e) { "Failed to record immersion stats" }
             }
         }
     }
@@ -92,8 +95,9 @@ class ImmersionTrackerController(
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
                 // Immersion tracking must never interrupt reading.
+                logcat(LogPriority.WARN, e) { "Failed to record immersion stats" }
             }
         }
     }

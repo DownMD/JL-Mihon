@@ -43,6 +43,7 @@ fun OcrResultOverlay(
     isGrammarExplainerConfigured: Boolean = false,
     onExplainClick: (() -> Unit)? = null,
     onConfigureGrammarClick: (() -> Unit)? = null,
+    onOpenDictionarySettings: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismissRequest)
     var forceSheetForExplain by remember(queryText, initialSearchText) { mutableStateOf(false) }
@@ -86,6 +87,7 @@ fun OcrResultOverlay(
                         }
                     },
                     onConfigureGrammarClick = onConfigureGrammarClick,
+                    onOpenDictionarySettings = onOpenDictionarySettings,
                 )
             }
             else -> {
@@ -101,6 +103,7 @@ fun OcrResultOverlay(
                     isGrammarExplainerConfigured = isGrammarExplainerConfigured,
                     onExplainClick = onExplainClick,
                     onConfigureGrammarClick = onConfigureGrammarClick,
+                    onOpenDictionarySettings = onOpenDictionarySettings,
                     initialExplainTab = forceSheetForExplain,
                 )
             }

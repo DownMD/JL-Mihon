@@ -181,7 +181,7 @@ internal class OcrChapterScanner(
                 mangaTitle = mangaTitle,
                 chapterId = chapterId,
                 chapterName = chapterName,
-                failure = OcrScanFailure.Unexpected(throwable.message),
+                failure = OcrScanFailure.Unexpected("OCR scan failed unexpectedly. Check logs or retry."),
             ),
         )
         return false

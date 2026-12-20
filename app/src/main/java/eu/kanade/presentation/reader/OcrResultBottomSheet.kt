@@ -47,6 +47,7 @@ fun OcrResultBottomSheet(
     isGrammarExplainerConfigured: Boolean = false,
     onExplainClick: (() -> Unit)? = null,
     onConfigureGrammarClick: (() -> Unit)? = null,
+    onOpenDictionarySettings: (() -> Unit)? = null,
     initialExplainTab: Boolean = false,
 ) {
     var showExplainTab by remember(initialExplainTab) { mutableStateOf(initialExplainTab) }
@@ -133,6 +134,7 @@ fun OcrResultBottomSheet(
                         onQueryChange = onQueryChange,
                         onSearch = onSearch,
                         onCopyText = onCopyText,
+                        onOpenDictionarySettings = onOpenDictionarySettings,
                         contentPadding = PaddingValues(bottom = 8.dp),
                     )
                 }

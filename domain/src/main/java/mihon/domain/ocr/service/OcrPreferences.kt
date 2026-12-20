@@ -8,11 +8,11 @@ class OcrPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
 
-    fun ocrModel() = preferenceStore.getEnum("pref_ocr_model", OcrModel.LEGACY)
+    fun ocrModel() = preferenceStore.getEnum("pref_ocr_model", OcrModel.FAST)
 
     fun autoOcrOnDownload() = preferenceStore.getBoolean("auto_ocr_on_download", false)
 
     fun owocrAddress() = preferenceStore.getString("pref_owocr_address", "ws://10.0.2.2:7331")
 
-    fun useFallbackModels() = preferenceStore.getBoolean("pref_use_fallback_models", true)
+    fun useFallbackModels() = preferenceStore.getBoolean("pref_use_fallback_models", false)
 }

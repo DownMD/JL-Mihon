@@ -15,11 +15,13 @@ import com.ichi2.anki.api.AddContentApi.Companion.READ_WRITE_PERMISSION
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import mihon.domain.ankidroid.repository.AnkiDroidRepository
 import mihon.domain.dictionary.model.DictionaryTermCard
 import mihon.domain.knownword.service.AnkiFieldSanitizer
 import mihon.domain.ocr.service.FuriganaFormatter
 import tachiyomi.core.common.util.system.ImageUtil
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.ankidroid.service.AnkiDroidPreferences
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -228,6 +230,7 @@ class AnkiDroidRepositoryImpl(
                 }
             }
         } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to check existing AnkiDroid expressions" }
             emptySet()
         }
     }
@@ -445,6 +448,7 @@ class AnkiDroidRepositoryImpl(
                 null
             }
         } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to get or create AnkiDroid deck '$name'" }
             null
         }
     }
@@ -483,6 +487,7 @@ class AnkiDroidRepositoryImpl(
                 null
             }
         } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to get or create AnkiDroid model '$name'" }
             null
         }
     }

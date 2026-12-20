@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,6 +42,7 @@ import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import eu.kanade.tachiyomi.util.system.telemetryIncluded
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import mihon.domain.ankidroid.repository.AnkiDroidRepository
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -64,6 +66,7 @@ internal class PermissionStep : OnboardingStep {
     override fun Content() {
         val context = LocalContext.current
         val lifecycleOwner = LocalLifecycleOwner.current
+        val coroutineScope = rememberCoroutineScope()
 
         val installGranted = rememberRequestPackageInstallsPermissionState()
 
@@ -79,7 +82,7 @@ internal class PermissionStep : OnboardingStep {
                     batteryGranted = context.getSystemService<PowerManager>()!!
                         .isIgnoringBatteryOptimizations(context.packageName)
 
-                    kotlinx.coroutines.runBlocking {
+                    coroutineScope.launch {
                         isAnkiAvailable = ankiDroidRepository.isApiAvailable()
                         ankiPermissionGranted = if (isAnkiAvailable) ankiDroidRepository.hasPermission() else false
                     }

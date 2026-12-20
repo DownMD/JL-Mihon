@@ -80,8 +80,12 @@ fun BrowseSourceContent(
     if (mangaList.itemCount == 0) {
         EmptyScreen(
             modifier = Modifier.padding(contentPadding),
-            message = when (errorState) {
-                is LoadState.Error -> getErrorMessage(errorState)
+            message = when {
+                errorState is LoadState.Error -> getErrorMessage(errorState)
+                source is LocalSource ->
+                    "No local manga found.\n" +
+                        "Place manga folders or CBZ/ZIP files in:\n" +
+                        "<StorageFolder>/local/<Title>/<Chapter>/"
                 else -> stringResource(MR.strings.no_results_found)
             },
             actions = if (source is LocalSource) {

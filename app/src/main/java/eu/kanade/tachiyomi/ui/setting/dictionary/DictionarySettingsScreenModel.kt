@@ -126,6 +126,7 @@ internal class DictionarySettingsScreenModel(
                 mutableState.update { it.copy(highlightedDictionaryId = dictionary.id) }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to move dictionary up" }
+                mutableState.update { it.copy(error = "Failed to reorder dictionary") }
             }
         }
     }
@@ -144,6 +145,7 @@ internal class DictionarySettingsScreenModel(
                 mutableState.update { it.copy(highlightedDictionaryId = dictionary.id) }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to move dictionary down" }
+                mutableState.update { it.copy(error = "Failed to reorder dictionary") }
             }
         }
     }

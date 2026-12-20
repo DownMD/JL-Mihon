@@ -120,19 +120,37 @@ fun DictionaryResults(
             LoadingScreen(modifier.fillMaxSize())
         }
         dictionaries.isEmpty() || enabledDictionaryIds.isEmpty() -> {
-            if (onOpenDictionarySettings != null) {
-                NoDictionariesEnabledMessage(onOpenDictionarySettings = onOpenDictionarySettings)
-            } else {
-                Box(
-                    modifier = modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(MR.strings.no_dictionaries_enabled),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
+            Column(modifier = modifier.fillMaxSize()) {
+                if (showQueryHeader && query.isNotBlank()) {
+                    WordSelector(
+                        text = query,
+                        highlightRange = highlightRange,
+                        onSearch = { clickedWord ->
+                            onQueryChange(clickedWord)
+                            onSearch(clickedWord)
+                        },
+                        onTrailingAction = onCopyText,
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = contentPadding.calculateLeftPadding(
+                                androidx.compose.ui.unit.LayoutDirection.Ltr,
+                            ),
+                        ),
                     )
+                }
+                if (onOpenDictionarySettings != null) {
+                    NoDictionariesEnabledMessage(onOpenDictionarySettings = onOpenDictionarySettings)
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.no_dictionaries_enabled),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

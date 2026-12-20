@@ -235,7 +235,9 @@ object OcrQueueScreen : Screen() {
                 ) {
                     if (!hasQueue) {
                         EmptyScreen(
-                            message = stringResource(MR.strings.ocr_queue_empty),
+                            message = "${stringResource(
+                                MR.strings.ocr_queue_empty,
+                            )}\nLong-tap a page in the reader or use a chapter's OCR menu to scan.",
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {

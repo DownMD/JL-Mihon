@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.more.settings.screen.SettingsAnkiScreen
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDictionaryScreen
@@ -38,6 +39,7 @@ class SettingsScreen(
             Navigator(
                 screen = when (destination) {
                     Destination.About.id -> AboutScreen
+                    Destination.Anki.id -> SettingsAnkiScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Dictionary.id -> SettingsDictionaryScreen
                     Destination.JapaneseLearning.id -> SettingsJapaneseLearningScreen
@@ -61,6 +63,7 @@ class SettingsScreen(
             Navigator(
                 screen = when (destination) {
                     Destination.About.id -> AboutScreen
+                    Destination.Anki.id -> SettingsAnkiScreen
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Dictionary.id -> SettingsDictionaryScreen
                     Destination.JapaneseLearning.id -> SettingsJapaneseLearningScreen
@@ -87,6 +90,7 @@ class SettingsScreen(
 
     sealed class Destination(val id: Int) {
         data object About : Destination(0)
+        data object Anki : Destination(5)
         data object DataAndStorage : Destination(1)
         data object Dictionary : Destination(3)
         data object JapaneseLearning : Destination(4)

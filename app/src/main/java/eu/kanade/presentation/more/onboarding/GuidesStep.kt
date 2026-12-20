@@ -52,11 +52,22 @@ internal class GuidesStep(
             ) {
                 Text(stringResource(MR.strings.pref_restore_backup))
             }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+
+            Text(
+                text = "Tip: To look up words offline, open More → Dictionaries after setup " +
+                    "and install a recommended dictionary (e.g., Jitendex). Offline OCR is already built in!",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
 
-const val GETTING_STARTED_URL = "https://yomihon.github.io/docs/guides/getting-started"
+const val GETTING_STARTED_URL = "https://github.com/DownMD/JL-Mihon#readme"
 
 @PreviewLightDark
 @Composable

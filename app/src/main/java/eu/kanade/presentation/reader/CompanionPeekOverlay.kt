@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.source.model.Page
@@ -116,12 +119,28 @@ fun CompanionPeekOverlay(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            state.isOutOfBounds || pageStatus is Page.State.Error || decodeFailed -> {
+            state.isOutOfBounds -> {
                 Text(
-                    text = stringResource(MR.strings.companion_no_matching_page),
+                    text = "${stringResource(
+                        MR.strings.companion_no_matching_page,
+                    )} (EN ${state.targetEnIndex + 1} / ${state.totalEnPages})",
                     style = MaterialTheme.typography.bodyLarge,
                     color = Color.White,
                 )
+            }
+            pageStatus is Page.State.Error || decodeFailed -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Failed to load English page",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "Release and try again, or check your connection",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                }
             }
             decodedBitmap != null -> {
                 Image(
@@ -136,9 +155,21 @@ fun CompanionPeekOverlay(
             }
         }
 
+        val overlayContext = LocalContext.current
         CompanionOffsetStepperPill(
             pageOffset = state.pageOffset,
             onAdjustOffset = onAdjustOffset,
+            onOpenSettings = {
+                val intent = android.content.Intent(
+                    overlayContext,
+                    eu.kanade.tachiyomi.ui.main.MainActivity::class.java,
+                ).apply {
+                    action = tachiyomi.core.common.Constants.SHORTCUT_JAPANESE_LEARNING
+                    flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                overlayContext.startActivity(intent)
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -152,6 +183,7 @@ fun CompanionOffsetStepperPill(
     pageOffset: Int,
     onAdjustOffset: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     val formattedOffset = if (pageOffset >= 0) "+$pageOffset" else "$pageOffset"
     Surface(
@@ -188,6 +220,17 @@ fun CompanionOffsetStepperPill(
                     contentDescription = "+1",
                 )
             }
+            if (onOpenSettings != null) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = stringResource(MR.strings.pref_category_japanese_learning),
+                    )
+                }
+            }
         }
     }
 }
@@ -200,6 +243,7 @@ fun FloatingPeekButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Surface(
         modifier = modifier
             .size(48.dp)
@@ -207,9 +251,17 @@ fun FloatingPeekButton(
                 if (peekMode == BilingualPeekMode.HOLD_TO_PEEK) {
                     detectTapGestures(
                         onPress = {
+                            val pressStartMs = System.currentTimeMillis()
                             onPressChange(true)
-                            tryAwaitRelease()
+                            val released = tryAwaitRelease()
                             onPressChange(false)
+                            if (released && (System.currentTimeMillis() - pressStartMs) < 200L) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Hold to peek English (or switch to Tap to Toggle in Settings)",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         },
                     )
                 } else {

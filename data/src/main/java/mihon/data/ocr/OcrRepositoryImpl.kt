@@ -38,8 +38,8 @@ class OcrRepositoryImpl(
     private val context: Context,
 ) : OcrRepository {
     private val preferenceStore = AndroidPreferenceStore(context)
-    private val ocrModelPref = preferenceStore.getEnum("pref_ocr_model", OcrModel.LEGACY)
-    private val useFallbackModelsPref = preferenceStore.getBoolean("pref_use_fallback_models", true)
+    private val ocrModelPref = preferenceStore.getEnum("pref_ocr_model", OcrModel.FAST)
+    private val useFallbackModelsPref = preferenceStore.getBoolean("pref_use_fallback_models", false)
 
     private val environmentResult by lazy {
         runCatching { Environment.create() }
@@ -115,7 +115,7 @@ class OcrRepositoryImpl(
         return when (type) {
             EngineType.GLENS -> EngineType.FAST
             EngineType.FAST -> EngineType.GLENS
-            EngineType.LEGACY -> EngineType.GLENS
+            EngineType.LEGACY -> EngineType.FAST
             EngineType.OWOCR -> EngineType.GLENS
         }
     }

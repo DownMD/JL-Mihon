@@ -1172,6 +1172,9 @@ class MangaScreenModel(
         screenModelScope.launchIO {
             companionMangaRepository.setCompanionManga(mangaId, companionMangaId)
             updateSuccessState { it.copy(companionMangaId = companionMangaId, dialog = null) }
+            withUIContext {
+                context.toast("English companion linked")
+            }
         }
     }
 
@@ -1179,6 +1182,9 @@ class MangaScreenModel(
         screenModelScope.launchIO {
             companionMangaRepository.removeCompanionManga(mangaId)
             updateSuccessState { it.copy(companionMangaId = null, dialog = null) }
+            withUIContext {
+                context.toast("English companion unlinked")
+            }
         }
     }
 

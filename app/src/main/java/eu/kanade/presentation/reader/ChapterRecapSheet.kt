@@ -45,7 +45,10 @@ fun ChapterRecapSheet(
     chapterId: Long,
     entries: List<ChapterLookupEntry>,
     isExporting: Boolean,
+    exportError: String? = null,
+    isAnkiUnavailable: Boolean = false,
     onExportSelected: (List<ChapterLookupEntry>) -> Unit,
+    onOpenAnkiSettings: (() -> Unit)? = null,
     onDismissRequest: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -134,6 +137,30 @@ fun ChapterRecapSheet(
             }
 
             HorizontalDivider()
+
+            if (!exportError.isNullOrBlank()) {
+                androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = exportError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        if (isAnkiUnavailable && onOpenAnkiSettings != null) {
+                            TextButton(onClick = onOpenAnkiSettings) {
+                                Text(text = stringResource(MR.strings.pref_jl_known_word_sync_open_settings))
+                            }
+                        }
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

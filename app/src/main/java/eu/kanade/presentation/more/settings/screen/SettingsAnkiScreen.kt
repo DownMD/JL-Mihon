@@ -64,7 +64,10 @@ object SettingsAnkiScreen : SearchableSettings {
                 preferences.add(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.anki_add_not_available),
-                        subtitle = stringResource(MR.strings.anki_not_available),
+                        subtitle = "${stringResource(
+                            MR.strings.anki_not_available,
+                        )}\nTap to refresh after installing or enabling API.",
+                        onClick = { screenModel.loadAnkiData() },
                     ),
                 )
             }

@@ -55,6 +55,7 @@ fun OcrResultPopup(
     isGrammarExplainerConfigured: Boolean = false,
     onExplainClick: (() -> Unit)? = null,
     onConfigureGrammarClick: (() -> Unit)? = null,
+    onOpenDictionarySettings: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -111,6 +112,7 @@ fun OcrResultPopup(
                 isGrammarExplainerConfigured = isGrammarExplainerConfigured,
                 onExplainClick = onExplainClick,
                 onConfigureGrammarClick = onConfigureGrammarClick,
+                onOpenDictionarySettings = onOpenDictionarySettings,
             )
         } else {
             Surface(
@@ -164,6 +166,7 @@ fun OcrResultPopup(
                                 onQueryChange = onQueryChange,
                                 onSearch = onSearch,
                                 onCopyText = null,
+                                onOpenDictionarySettings = onOpenDictionarySettings,
                                 contentPadding = PaddingValues(
                                     start = 8.dp,
                                     top = 8.dp,
