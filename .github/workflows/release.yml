@@ -70,6 +70,7 @@ jobs:
     if: github.repository == 'DownMD/JL-Mihon'
     name: Build
     runs-on: 'ubuntu-24.04'
+    timeout-minutes: 25
     needs: [get_tag, prepare_models]
 
     steps:
@@ -84,6 +85,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+        with:
+          cache-disabled: true
 
       - name: Download Models
         uses: actions/download-artifact@v4
@@ -92,7 +95,7 @@ jobs:
           path: .
 
       - name: Build
-        run: ./gradlew assembleRelease -Pinclude-telemetry -Penable-updater
+        run: ./gradlew assembleRelease -Pinclude-telemetry -Penable-updater --no-daemon --max-workers=2
         env:
           storeFileBase64: ${{ secrets.SIGNING_KEY }}
           storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -124,6 +127,7 @@ jobs:
     if: github.repository == 'DownMD/JL-Mihon'
     name: Build (FOSS)
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     needs: [get_tag, prepare_models]
 
     steps:
@@ -148,7 +152,7 @@ jobs:
           path: .
 
       - name: Build
-        run: ./gradlew assembleFoss -Penable-updater
+        run: ./gradlew assembleFoss -Penable-updater --no-daemon --max-workers=2
         env:
           storeFileBase64: ${{ secrets.SIGNING_KEY }}
           storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -214,6 +218,6 @@ jobs:
             jl-mihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
             jl-mihon-universal-${{ needs.get_tag.outputs.tag }}.apk
             jl-mihon-${{ needs.get_tag.outputs.tag }}-foss.apk
-          draft: true
+          draft: false
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}

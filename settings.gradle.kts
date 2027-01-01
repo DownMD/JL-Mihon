@@ -28,7 +28,7 @@ dependencyResolutionManagement {
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
-rootProject.name = "Yomihon"
+rootProject.name = "JL-Mihon"
 include(":app")
 include(":baseline-profile")
 include(":core-metadata")
