@@ -24,12 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.LibraryAddCheck
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +58,12 @@ import mihon.domain.dictionary.model.Dictionary
 import mihon.domain.dictionary.model.DictionaryTerm
 import mihon.domain.dictionary.model.DictionaryTermMeta
 import mihon.domain.dictionary.model.extractAttributionText
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.roundedfilled.CheckCircle
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -221,7 +221,7 @@ fun SearchBar(
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
         placeholder = { Text(stringResource(MR.strings.action_search)) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        leadingIcon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
         shape = RoundedCornerShape(12.dp),
@@ -354,7 +354,7 @@ private fun GroupedTermCard(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Default.VolumeUp,
+                                imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
                                 contentDescription = stringResource(MR.strings.action_play_audio),
                                 tint = if (audioState == DictionaryCardAudioState.Error) {
                                     MaterialTheme.colorScheme.error
@@ -368,9 +368,9 @@ private fun GroupedTermCard(
                         onClick = onClick,
                     ) {
                         val (icon, tint) = if (isDuplicatePending) {
-                            Icons.Default.LibraryAddCheck to MaterialTheme.colorScheme.primary
+                            MaterialSymbols.RoundedFilled.CheckCircle to MaterialTheme.colorScheme.primary
                         } else {
-                            Icons.Default.Add to MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialSymbols.Rounded.Add to MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         Icon(
                             imageVector = icon,
@@ -699,7 +699,7 @@ private fun WordSelector(
         if (onTrailingAction != null) {
             IconButton(onClick = onTrailingAction) {
                 Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
+                    imageVector = MaterialSymbols.Rounded.ContentCopy,
                     contentDescription = stringResource(MR.strings.action_copy),
                 )
             }

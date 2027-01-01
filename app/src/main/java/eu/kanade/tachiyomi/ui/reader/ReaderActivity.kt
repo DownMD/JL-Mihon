@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
@@ -57,7 +56,7 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.transition.platform.MaterialContainerTransform
 import com.hippo.unifile.UniFile
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.core.util.ifSourcesLoaded
+import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.dictionary.DictionaryPreferences
 import eu.kanade.domain.dictionary.OcrResultPresentation
@@ -78,7 +77,7 @@ import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
+import eu.kanade.tachiyomi.data.coil.ImageDecoder
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.saver.Image
@@ -86,7 +85,7 @@ import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
-import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchViewModel
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
@@ -97,22 +96,24 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
-import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderActiveOcrOverlay
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderOcrRegionSelection
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderSelectionCapture
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderSelectionRegion
+import eu.kanade.tachiyomi.ui.reader.viewer.ocrPageIdentity
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.queryRangeToDisplayRange
 import eu.kanade.tachiyomi.ui.reader.viewer.searchTextForOffset
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
-import eu.kanade.tachiyomi.util.system.isNightMode
 import eu.kanade.tachiyomi.util.system.openInBrowser
+import eu.kanade.tachiyomi.util.system.readerBackgroundColor
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -124,15 +125,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.app.di.AppGraph
+import mihon.core.metro.metroGraph
 import mihon.domain.companion.service.JapaneseLearningPreferences
 import mihon.domain.dictionary.model.DictionaryTerm
+import mihon.domain.dictionary.model.MangaSource
 import mihon.domain.ocr.exception.OcrException
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.launchNonCancellable
-import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.ankidroid.service.AnkiDroidPreferences
 import tachiyomi.i18n.MR
@@ -148,6 +150,8 @@ import kotlin.time.Duration.Companion.seconds
 
 class ReaderActivity : BaseActivity() {
 
+    private val graph: AppGraph by lazy { metroGraph() }
+
     companion object {
         fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
@@ -158,17 +162,22 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
-    private val readerPreferences = Injekt.get<ReaderPreferences>()
-    private val preferences = Injekt.get<BasePreferences>()
-    private val dictionaryPreferences = Injekt.get<DictionaryPreferences>()
-    private val ankiDroidPreferences = Injekt.get<AnkiDroidPreferences>()
-    private val imageSaver = Injekt.get<ImageSaver>()
-    private val selectionBitmapCropper = Injekt.get<ReaderSelectionCropper>()
-    private val dictionarySearchScreenModel by lazy { DictionarySearchScreenModel() }
+    @Inject private lateinit var readerPreferences: ReaderPreferences
+
+    @Inject private lateinit var preferences: BasePreferences
+
+    @Inject private lateinit var dictionaryPreferences: DictionaryPreferences
+
+    @Inject private lateinit var ankiDroidPreferences: AnkiDroidPreferences
+
+    @Inject private lateinit var imageSaver: ImageSaver
+
+    private val selectionBitmapCropper by lazy { graph.readerSelectionCropper }
+    private val dictionarySearchViewModel by viewModels<DictionarySearchViewModel> { graph.viewModelFactory }
 
     lateinit var binding: ReaderActivityBinding
 
-    val viewModel by viewModels<ReaderViewModel>()
+    val viewModel by viewModels<ReaderViewModel> { graph.viewModelFactory }
     private var assistUrl: String? = null
 
     /**
@@ -220,7 +229,10 @@ class ReaderActivity : BaseActivity() {
     private sealed interface SelectionAction {
         data object ProcessOcr : SelectionAction
 
-        data class ExportImageToAnki(val terms: List<DictionaryTerm>) : SelectionAction
+        data class ExportImageToAnki(
+            val terms: List<DictionaryTerm>,
+            val mangaSource: MangaSource?,
+        ) : SelectionAction
     }
 
     private fun resetOcrDrag() {
@@ -258,6 +270,7 @@ class ReaderActivity : BaseActivity() {
      * Called when the activity is created. Initializes the presenter and configuration.
      */
     override fun onCreate(savedInstanceState: Bundle?) {
+        graph.inject(this)
         registerSecureActivity(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(
@@ -282,25 +295,16 @@ class ReaderActivity : BaseActivity() {
         setContentView(binding.root)
         binding.setComposeOverlay()
 
-        if (viewModel.needsInit()) {
-            val manga = intent.extras?.getLong("manga", -1) ?: -1L
-            val chapter = intent.extras?.getLong("chapter", -1) ?: -1L
-            if (manga == -1L || chapter == -1L) {
-                finish()
-                return
-            }
-            NotificationReceiver.dismissNotification(this, manga.hashCode(), Notifications.ID_NEW_CHAPTERS)
-
-            lifecycleScope.launchNonCancellable {
-                val initResult = viewModel.init(manga, chapter)
-                if (!initResult.getOrDefault(false)) {
-                    val exception = initResult.exceptionOrNull() ?: IllegalStateException("Unknown err")
-                    withUIContext {
-                        setInitialChapterError(exception)
-                    }
-                }
-            }
+        if (!viewModel.hasValidArgs) {
+            finish()
+            return
         }
+
+        NotificationReceiver.dismissNotification(
+            this,
+            viewModel.mangaId.hashCode(),
+            Notifications.ID_NEW_CHAPTERS,
+        )
 
         config = ReaderConfig()
         setMenuVisibility(viewModel.state.value.menuVisible)
@@ -309,6 +313,13 @@ class ReaderActivity : BaseActivity() {
         preferences.incognitoMode.changes()
             .drop(1)
             .onEach { if (!it) finish() }
+            .launchIn(lifecycleScope)
+
+        viewModel.state
+            .map { it.initError }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .onEach(::setInitialChapterError)
             .launchIn(lifecycleScope)
 
         viewModel.state
@@ -420,49 +431,50 @@ class ReaderActivity : BaseActivity() {
         val ocrPopupHeightDp by dictionaryPreferences.ocrResultPopupHeightDp().collectAsState()
         val ocrPopupScalePercent by dictionaryPreferences.ocrResultPopupScalePercent().collectAsState()
 
-        val settingsScreenModel = remember {
-            ReaderSettingsScreenModel(
+        val settingsViewModel = remember {
+            ReaderSettingsViewModel(
                 readerState = viewModel.state,
                 onChangeReadingMode = viewModel::setMangaReadingMode,
                 onChangeOrientation = viewModel::setMangaOrientationType,
+                preferences = readerPreferences,
             )
         }
 
         // Initialize dictionary search model
         LaunchedEffect(Unit) {
-            dictionarySearchScreenModel.refreshDictionaries()
+            dictionarySearchViewModel.refreshDictionaries()
         }
 
         LaunchedEffect(Unit) {
-            dictionarySearchScreenModel.events.collect { event ->
+            dictionarySearchViewModel.events.collect { event ->
                 when (event) {
-                    is DictionarySearchScreenModel.Event.ShowError -> {
+                    is DictionarySearchViewModel.Event.ShowError -> {
                         when (val payload = event.message) {
-                            is DictionarySearchScreenModel.UiMessage.Resource -> {
+                            is DictionarySearchViewModel.UiMessage.Resource -> {
                                 toast(payload.value)
                             }
-                            is DictionarySearchScreenModel.UiMessage.Text -> {
+                            is DictionarySearchViewModel.UiMessage.Text -> {
                                 toast(payload.value)
                             }
                         }
                     }
-                    is DictionarySearchScreenModel.Event.ShowMessage -> {
+                    is DictionarySearchViewModel.Event.ShowMessage -> {
                         when (val payload = event.message) {
-                            is DictionarySearchScreenModel.UiMessage.Resource -> {
+                            is DictionarySearchViewModel.UiMessage.Resource -> {
                                 toast(payload.value)
                             }
-                            is DictionarySearchScreenModel.UiMessage.Text -> {
+                            is DictionarySearchViewModel.UiMessage.Text -> {
                                 toast(payload.value)
                             }
                         }
                     }
-                    is DictionarySearchScreenModel.Event.SearchResolved -> {
+                    is DictionarySearchViewModel.Event.SearchResolved -> {
                         val dialog = viewModel.state.value.dialog as? ReaderViewModel.Dialog.OcrResult
                         if (dialog != null && event.query == dialog.queryText) {
                             viewModel.recordLookup(event, dialog)
                         }
                     }
-                    is DictionarySearchScreenModel.Event.AnkiCardAdded -> {
+                    is DictionarySearchViewModel.Event.AnkiCardAdded -> {
                         viewModel.sessionLookupController.markManuallyExported(
                             expression = event.expression,
                             reading = event.reading,
@@ -532,13 +544,13 @@ class ReaderActivity : BaseActivity() {
                     onDismissRequest = onDismissRequest,
                     onShowMenus = { setMenuVisibility(true) },
                     onHideMenus = { setMenuVisibility(false) },
-                    screenModel = settingsScreenModel,
+                    viewModel = settingsViewModel,
                 )
             }
             is ReaderViewModel.Dialog.ReadingModeSelect -> {
                 ReadingModeSelectDialog(
                     onDismissRequest = onDismissRequest,
-                    screenModel = settingsScreenModel,
+                    viewModel = settingsViewModel,
                     onChange = { stringRes ->
                         menuToggleToast?.cancel()
                         if (!readerPreferences.showReadingMode.get()) {
@@ -550,7 +562,7 @@ class ReaderActivity : BaseActivity() {
             is ReaderViewModel.Dialog.OrientationModeSelect -> {
                 OrientationSelectDialog(
                     onDismissRequest = onDismissRequest,
-                    screenModel = settingsScreenModel,
+                    viewModel = settingsViewModel,
                     onChange = { stringRes ->
                         menuToggleToast?.cancel()
                         menuToggleToast = toast(stringRes)
@@ -566,7 +578,7 @@ class ReaderActivity : BaseActivity() {
                 )
             }
             is ReaderViewModel.Dialog.OcrResult -> {
-                val searchState by dictionarySearchScreenModel.state.collectAsState()
+                val searchState by dictionarySearchViewModel.state.collectAsState()
                 val grammarState by viewModel.grammarExplainState.collectAsState()
                 val isGrammarConfigured = viewModel.isGrammarExplainerConfigured()
                 LaunchedEffect(activeOcrOverlaySession?.selection, searchState.results?.highlightRange) {
@@ -599,25 +611,25 @@ class ReaderActivity : BaseActivity() {
                         toast(MR.strings.action_copy_to_clipboard)
                     },
                     searchState = searchState,
-                    onQueryChange = dictionarySearchScreenModel::updateQuery,
-                    onSearch = dictionarySearchScreenModel::search,
+                    onQueryChange = dictionarySearchViewModel::updateQuery,
+                    onSearch = dictionarySearchViewModel::search,
                     onTermGroupClick = { terms ->
-                        lifecycleScope.launchIO {
+                        lifecycleScope.launch(Dispatchers.IO) {
                             if (
                                 ankiDroidPreferences.croppedImageExport().get() &&
                                 viewModel.state.value.dialog is ReaderViewModel.Dialog.OcrResult
                             ) {
-                                withUIContext {
+                                withContext(Dispatchers.Main) {
                                     dismissActiveOcrOverlaySession()
-                                    enterImageExportSelectionMode(terms)
+                                    enterImageExportSelectionMode(terms, dialog.mangaSource)
                                 }
                             } else {
                                 val uri = viewModel.getCurrentPageUri()
-                                dictionarySearchScreenModel.addGroupToAnki(terms, uri)
+                                dictionarySearchViewModel.addGroupToAnki(terms, uri, dialog.mangaSource)
                             }
                         }
                     },
-                    onPlayAudioClick = dictionarySearchScreenModel::fetchAndPlayAudio,
+                    onPlayAudioClick = dictionarySearchViewModel::fetchAndPlayAudio,
                     grammarState = grammarState,
                     isGrammarExplainerConfigured = isGrammarConfigured,
                     onExplainClick = {
@@ -684,9 +696,7 @@ class ReaderActivity : BaseActivity() {
     override fun onPause() {
         cancelVolumeKeyPeek()
         viewModel.companionPeekController.setPeeking(false)
-        lifecycleScope.launchNonCancellable {
-            viewModel.updateHistory()
-        }
+        viewModel.saveHistory()
         super.onPause()
     }
 
@@ -904,11 +914,7 @@ class ReaderActivity : BaseActivity() {
 
     @Composable
     fun AppBars(state: ReaderViewModel.State) {
-        if (!ifSourcesLoaded()) {
-            return
-        }
-
-        val isHttpSource = viewModel.getSource() is HttpSource
+        val isHttpSource = state.source is HttpSource
 
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
         val cropBorderWebtoon by readerPreferences.cropBordersWebtoon.collectAsState()
@@ -961,6 +967,9 @@ class ReaderActivity : BaseActivity() {
             onPageIndexChange = {
                 isScrollingThroughPages = true
                 moveToPageIndex(it)
+            },
+            onPageIndexChangeFinished = {
+                isScrollingThroughPages = false
             },
 
             readingMode = ReadingMode.fromPreference(
@@ -1111,7 +1120,7 @@ class ReaderActivity : BaseActivity() {
         binding.readerContainer.removeView(loadingIndicator)
         viewModel.state.value.viewer?.setChapters(viewerChapters)
 
-        lifecycleScope.launchIO {
+        lifecycleScope.launch(Dispatchers.IO) {
             viewModel.getChapterUrl()?.let { url ->
                 assistUrl = url
             }
@@ -1180,13 +1189,7 @@ class ReaderActivity : BaseActivity() {
      * bottom menu and delegates the change to the presenter.
      */
     fun onPageSelected(page: ReaderPage) {
-        val chapterId = page.chapter.chapter.id
-        if (
-            chapterId != null &&
-            activeOcrOverlaySession?.selection?.page?.let {
-                it.chapterId != chapterId || it.pageIndex != page.index
-            } == true
-        ) {
+        if (activeOcrOverlaySession?.selection?.page?.let { it != page.ocrPageIdentity() } == true) {
             dismissActiveOcrOverlaySession()
         }
         viewModel.onPageSelected(page)
@@ -1205,21 +1208,21 @@ class ReaderActivity : BaseActivity() {
     ) {
         when (val action = selectionAction) {
             SelectionAction.ProcessOcr -> captureRegionForOcr(rect)
-            is SelectionAction.ExportImageToAnki -> captureRegionForAnkiExport(rect, action.terms)
+            is SelectionAction.ExportImageToAnki -> captureRegionForAnkiExport(rect, action)
         }
     }
 
     private fun captureRegionForAnkiExport(
         rect: android.graphics.RectF,
-        terms: List<DictionaryTerm>,
+        action: SelectionAction.ExportImageToAnki,
     ) {
-        lifecycleScope.launchIO {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val croppedBitmap = requireCurrentSelectionBitmap(
-                    rect = rect,
+                    captures = resolveSelectionCaptures(rect),
                     failureLogMessage = "Selected reader region unavailable for Anki export",
                     failureMessageRes = MR.strings.error_anki_image_fail,
-                ) ?: return@launchIO
+                ) ?: return@launch
 
                 try {
                     val uri = imageSaver.save(
@@ -1229,7 +1232,7 @@ class ReaderActivity : BaseActivity() {
                             location = eu.kanade.tachiyomi.data.saver.Location.Cache,
                         ),
                     )
-                    dictionarySearchScreenModel.addGroupToAnki(terms, uri)
+                    dictionarySearchViewModel.addGroupToAnki(action.terms, uri, action.mangaSource)
                 } finally {
                     if (!croppedBitmap.isRecycled) {
                         croppedBitmap.recycle()
@@ -1237,7 +1240,7 @@ class ReaderActivity : BaseActivity() {
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to capture selected reader region for Anki export" }
-                withUIContext {
+                withContext(Dispatchers.Main) {
                     exitOcrMode()
                     toast(MR.strings.error_anki_image_fail)
                 }
@@ -1248,19 +1251,21 @@ class ReaderActivity : BaseActivity() {
     private fun captureRegionForOcr(
         rect: android.graphics.RectF,
     ) {
-        lifecycleScope.launchIO {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
+                val captures = resolveSelectionCaptures(rect)
+                val chapterId = captures.map { it.page.chapter.chapter.id }.distinct().singleOrNull()
                 val croppedBitmap = requireCurrentSelectionBitmap(
-                    rect = rect,
+                    captures = captures,
                     failureLogMessage = "Selected reader region unavailable for OCR",
                     failureMessageRes = MR.strings.warn_ocr_image_decode,
-                ) ?: return@launchIO
+                ) ?: return@launch
 
                 // The ViewModel takes ownership of the bitmap for OCR processing.
-                viewModel.processOcrRegion(croppedBitmap)
+                viewModel.processOcrRegion(croppedBitmap, chapterId)
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to capture selected reader region for OCR" }
-                withUIContext {
+                withContext(Dispatchers.Main) {
                     exitOcrMode()
                     toast(MR.strings.error_ocr_image_fail)
                 }
@@ -1269,36 +1274,29 @@ class ReaderActivity : BaseActivity() {
     }
 
     private suspend fun requireCurrentSelectionBitmap(
-        rect: android.graphics.RectF,
+        captures: List<ReaderSelectionCapture>,
         failureLogMessage: String,
         failureMessageRes: StringResource,
     ): Bitmap? {
-        val croppedBitmap = cropCurrentSelectionBitmap(rect)
+        val manga = viewModel.manga ?: throw IllegalStateException("Manga unavailable")
+        val croppedBitmap = selectionBitmapCropper.cropSelectionBitmap(manga, captures)
         if (croppedBitmap != null) {
             return croppedBitmap
         }
 
         logcat(LogPriority.WARN) { failureLogMessage }
-        withUIContext {
+        withContext(Dispatchers.Main) {
             exitOcrMode()
             toast(failureMessageRes)
         }
         return null
     }
 
-    private suspend fun cropCurrentSelectionBitmap(
-        rect: android.graphics.RectF,
-    ): Bitmap? {
-        val captures = resolveSelectionCaptures(rect)
-        val manga = viewModel.manga ?: throw IllegalStateException("Manga unavailable")
-        return selectionBitmapCropper.cropSelectionBitmap(manga, captures)
-    }
-
     private suspend fun resolveSelectionCaptures(
         rect: android.graphics.RectF,
     ): List<ReaderSelectionCapture> {
         val screenRect = dialogRootRectToScreenRect(rect)
-        val captures = withUIContext {
+        val captures = withContext(Dispatchers.Main) {
             val resolvedCaptures = viewModel.state.value.viewer?.resolveSelectionCaptures(
                 ReaderSelectionRegion(screenRect = screenRect),
             )
@@ -1338,6 +1336,7 @@ class ReaderActivity : BaseActivity() {
         viewModel.showOcrResult(
             queryText = selection.queryText,
             origin = ReaderViewModel.OcrResultOrigin.CachedPageTap,
+            chapterId = selection.page.chapterId,
             initialSearchText = searchTextForOffset(selection.queryText, selection.initialSelectionOffset),
             boundingBox = selection.boundingBox,
             pageIndex = selection.page.pageIndex,
@@ -1376,8 +1375,8 @@ class ReaderActivity : BaseActivity() {
         val text = session.selection.queryText
         activeOcrOverlaySession = session.copy(highlightRange = null)
         syncActiveOcrOverlay()
-        dictionarySearchScreenModel.updateQuery(text)
-        dictionarySearchScreenModel.search(searchTextForOffset(text, offset))
+        dictionarySearchViewModel.updateQuery(text)
+        dictionarySearchViewModel.search(searchTextForOffset(text, offset))
     }
 
     fun syncActiveOcrOverlay(): Boolean {
@@ -1413,7 +1412,7 @@ class ReaderActivity : BaseActivity() {
      * the viewer is reaching the beginning or end of a chapter or the transition page is active.
      */
     fun requestPreloadChapter(chapter: ReaderChapter) {
-        lifecycleScope.launchIO { viewModel.preload(chapter) }
+        lifecycleScope.launch(Dispatchers.IO) { viewModel.preload(chapter) }
     }
 
     /**
@@ -1451,8 +1450,8 @@ class ReaderActivity : BaseActivity() {
         enterSelectionMode()
     }
 
-    private fun enterImageExportSelectionMode(terms: List<DictionaryTerm>) {
-        selectionAction = SelectionAction.ExportImageToAnki(terms)
+    private fun enterImageExportSelectionMode(terms: List<DictionaryTerm>, mangaSource: MangaSource?) {
+        selectionAction = SelectionAction.ExportImageToAnki(terms, mangaSource)
         enterSelectionMode()
     }
 
@@ -1616,22 +1615,13 @@ class ReaderActivity : BaseActivity() {
             }
         }
 
-        private val grayBackgroundColor = Color.rgb(0x20, 0x21, 0x25)
-
         /*
          * Initializes the reader subscriptions.
          */
         init {
             readerPreferences.readerTheme.changes()
                 .onEach { theme ->
-                    binding.readerContainer.setBackgroundColor(
-                        when (theme) {
-                            0 -> Color.WHITE
-                            2 -> grayBackgroundColor
-                            3 -> automaticBackgroundColor()
-                            else -> Color.BLACK
-                        },
-                    )
+                    binding.readerContainer.setBackgroundColor(baseContext.readerBackgroundColor(theme))
                 }
                 .launchIn(lifecycleScope)
 
@@ -1667,17 +1657,6 @@ class ReaderActivity : BaseActivity() {
         }
 
         /**
-         * Picks background color for [ReaderActivity] based on light/dark theme preference
-         */
-        private fun automaticBackgroundColor(): Int {
-            return if (baseContext.isNightMode()) {
-                grayBackgroundColor
-            } else {
-                Color.WHITE
-            }
-        }
-
-        /**
          * Sets the display profile to [path].
          */
         private fun setDisplayProfile(path: String) {
@@ -1692,7 +1671,7 @@ class ReaderActivity : BaseActivity() {
                 }
                 val data = outputStream.toByteArray()
                 SubsamplingScaleImageView.setDisplayProfile(data)
-                TachiyomiImageDecoder.displayProfile = data
+                ImageDecoder.displayProfile = data
             }
         }
 

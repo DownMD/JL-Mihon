@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.dictionary.components.DictionaryResults
-import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchViewModel
 import eu.kanade.tachiyomi.ui.reader.GrammarExplainUiState
 import mihon.domain.dictionary.model.DictionaryTerm
 import tachiyomi.i18n.MR
@@ -46,7 +46,7 @@ fun OcrResultPopup(
     anchorRect: RectF,
     settings: OcrResultPopupSettings,
     onCopyText: () -> Unit,
-    searchState: DictionarySearchScreenModel.State,
+    searchState: DictionarySearchViewModel.State,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onTermGroupClick: (List<DictionaryTerm>) -> Unit,

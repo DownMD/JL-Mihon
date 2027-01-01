@@ -1,0 +1,61 @@
+-- Ensure JL-Mihon custom tables exist and point foreign keys at the renamed manga/chapter tables.
+CREATE TABLE IF NOT EXISTS companion_manga(
+    primary_manga_id INTEGER NOT NULL PRIMARY KEY,
+    companion_manga_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(primary_manga_id) REFERENCES manga (id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_manga_id) REFERENCES manga (id) ON DELETE CASCADE
+);
+
+CREATE TABLE companion_manga_new(
+    primary_manga_id INTEGER NOT NULL PRIMARY KEY,
+    companion_manga_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(primary_manga_id) REFERENCES manga (id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_manga_id) REFERENCES manga (id) ON DELETE CASCADE
+);
+
+INSERT OR IGNORE INTO companion_manga_new(primary_manga_id, companion_manga_id, created_at)
+SELECT primary_manga_id, companion_manga_id, created_at FROM companion_manga;
+
+DROP TABLE companion_manga;
+ALTER TABLE companion_manga_new RENAME TO companion_manga;
+
+CREATE TABLE IF NOT EXISTS chapter_page_offset(
+    primary_chapter_id INTEGER NOT NULL,
+    companion_chapter_id INTEGER NOT NULL,
+    page_offset INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(primary_chapter_id, companion_chapter_id),
+    FOREIGN KEY(primary_chapter_id) REFERENCES chapter (id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_chapter_id) REFERENCES chapter (id) ON DELETE CASCADE
+);
+
+CREATE TABLE chapter_page_offset_new(
+    primary_chapter_id INTEGER NOT NULL,
+    companion_chapter_id INTEGER NOT NULL,
+    page_offset INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(primary_chapter_id, companion_chapter_id),
+    FOREIGN KEY(primary_chapter_id) REFERENCES chapter (id) ON DELETE CASCADE,
+    FOREIGN KEY(companion_chapter_id) REFERENCES chapter (id) ON DELETE CASCADE
+);
+
+INSERT OR IGNORE INTO chapter_page_offset_new(primary_chapter_id, companion_chapter_id, page_offset)
+SELECT primary_chapter_id, companion_chapter_id, page_offset FROM chapter_page_offset;
+
+DROP TABLE chapter_page_offset;
+ALTER TABLE chapter_page_offset_new RENAME TO chapter_page_offset;
+
+CREATE TABLE IF NOT EXISTS daily_immersion_stats(
+    date_epoch_day INTEGER NOT NULL PRIMARY KEY,
+    characters_read INTEGER NOT NULL DEFAULT 0,
+    pages_read INTEGER NOT NULL DEFAULT 0,
+    lookups_count INTEGER NOT NULL DEFAULT 0,
+    reading_time_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS known_words(
+    word TEXT NOT NULL PRIMARY KEY,
+    status INTEGER NOT NULL,
+    source INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+);

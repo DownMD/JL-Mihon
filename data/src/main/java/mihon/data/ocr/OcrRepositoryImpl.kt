@@ -24,8 +24,7 @@ import mihon.domain.ocr.model.OcrRegion
 import mihon.domain.ocr.model.OcrScanPriority
 import mihon.domain.ocr.model.OcrTextOrientation
 import mihon.domain.ocr.repository.OcrRepository
-import tachiyomi.core.common.preference.AndroidPreferenceStore
-import tachiyomi.core.common.preference.getEnum
+import mihon.domain.ocr.service.OcrPreferences
 import tachiyomi.core.common.util.system.logcat
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -36,10 +35,10 @@ import java.net.UnknownHostException
  */
 class OcrRepositoryImpl(
     private val context: Context,
+    private val ocrPreferences: OcrPreferences,
 ) : OcrRepository {
-    private val preferenceStore = AndroidPreferenceStore(context)
-    private val ocrModelPref = preferenceStore.getEnum("pref_ocr_model", OcrModel.FAST)
-    private val useFallbackModelsPref = preferenceStore.getBoolean("pref_use_fallback_models", false)
+    private val ocrModelPref = ocrPreferences.ocrModel()
+    private val useFallbackModelsPref = ocrPreferences.useFallbackModels()
 
     private val environmentResult by lazy {
         runCatching { Environment.create() }
@@ -148,7 +147,7 @@ class OcrRepositoryImpl(
                 }
             }
             EngineType.OWOCR -> {
-                owOcrEngine ?: OwOcrEngine(context).also {
+                owOcrEngine ?: OwOcrEngine(ocrPreferences).also {
                     owOcrEngine = it
                 }
             }
@@ -394,7 +393,7 @@ class OcrRepositoryImpl(
             submitTask(priority) {
                 image.useBitmap { bitmap ->
                     engineLocks.withTextEngineLock(EngineType.OWOCR) {
-                        val engine = owOcrEngine ?: OwOcrEngine(context).also {
+                        val engine = owOcrEngine ?: OwOcrEngine(ocrPreferences).also {
                             owOcrEngine = it
                         }
                         engine.recognizePage(bitmap)

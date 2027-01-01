@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -20,6 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.Visibility
+import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -157,19 +158,19 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                                 stringResource(MR.strings.pref_jl_bilingual_peek_mode_tap),
                         ),
                         title = stringResource(MR.strings.pref_jl_bilingual_peek_mode),
-                        enabled = peekEnabled,
+                        visible = peekEnabled,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = preferences.bilingualPeekVolumeKey(),
                         title = stringResource(MR.strings.pref_jl_bilingual_peek_volume_key),
                         subtitle = stringResource(MR.strings.pref_jl_bilingual_peek_volume_key_summary),
-                        enabled = peekEnabled,
+                        visible = peekEnabled,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = preferences.autoAlignPagesEnabled(),
                         title = stringResource(MR.strings.pref_jl_auto_align_pages_enabled),
                         subtitle = stringResource(MR.strings.pref_jl_auto_align_pages_enabled_summary),
-                        enabled = peekEnabled,
+                        visible = peekEnabled,
                     ),
                 ),
             ),
@@ -235,7 +236,7 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                             null
                         },
                         canBeBlank = true,
-                        enabled = aiProvider == AiProvider.OPENAI_COMPATIBLE,
+                        visible = aiProvider == AiProvider.OPENAI_COMPATIBLE,
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = "Test Connection",
@@ -244,7 +245,7 @@ object SettingsJapaneseLearningScreen : SearchableSettings {
                             aiTestStatus != null -> aiTestStatus
                             else -> "Send a tiny test prompt to verify your API key and model"
                         },
-                        enabled = !isTestingAiConnection && (
+                        visible = !isTestingAiConnection && (
                             (aiProvider == AiProvider.GEMINI && hasApiKey) ||
                                 (
                                     aiProvider == AiProvider.OPENAI_COMPATIBLE &&
@@ -347,7 +348,11 @@ private fun ApiKeyInputDialog(
                     trailingIcon = {
                         IconButton(onClick = { showKey = !showKey }) {
                             Icon(
-                                imageVector = if (showKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                imageVector = if (showKey) {
+                                    MaterialSymbols.RoundedFilled.VisibilityOff
+                                } else {
+                                    MaterialSymbols.RoundedFilled.Visibility
+                                },
                                 contentDescription = if (showKey) "Hide API key" else "Show API key",
                             )
                         }
@@ -474,7 +479,7 @@ private fun KnownWordSyncDialog(
                                     .fillMaxWidth()
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             )
-                            ExposedDropdownMenu(
+                            DropdownMenu(
                                 expanded = deckMenuExpanded,
                                 onDismissRequest = { deckMenuExpanded = false },
                             ) {

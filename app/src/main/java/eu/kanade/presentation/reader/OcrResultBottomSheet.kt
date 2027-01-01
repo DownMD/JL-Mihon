@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.dictionary.components.DictionaryResults
 import eu.kanade.presentation.dictionary.components.SearchBar
-import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchViewModel
 import eu.kanade.tachiyomi.ui.reader.GrammarExplainUiState
 import mihon.domain.dictionary.model.DictionaryTerm
 import tachiyomi.i18n.MR
@@ -38,7 +38,7 @@ private const val SHEET_EXPANSION_THRESHOLD = 0.80f
 fun OcrResultBottomSheet(
     onDismissRequest: () -> Unit,
     onCopyText: () -> Unit,
-    searchState: DictionarySearchScreenModel.State,
+    searchState: DictionarySearchViewModel.State,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onTermGroupClick: (List<DictionaryTerm>) -> Unit,

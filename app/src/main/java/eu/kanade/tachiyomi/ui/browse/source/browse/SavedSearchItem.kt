@@ -20,9 +20,9 @@ import tachiyomi.presentation.core.components.material.SuggestionChipDefaults
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedSearchItem(
-    savedSearches: ImmutableList<BrowseSourceScreenModel.SavedSearchItem>,
-    onSavedSearch: (BrowseSourceScreenModel.SavedSearchItem) -> Unit,
-    onSavedSearchPress: (BrowseSourceScreenModel.SavedSearchItem) -> Unit,
+    savedSearches: ImmutableList<BrowseSourceViewModel.SavedSearchItem>,
+    onSavedSearch: (BrowseSourceViewModel.SavedSearchItem) -> Unit,
+    onSavedSearchPress: (BrowseSourceViewModel.SavedSearchItem) -> Unit,
     onSavedSearchPressDesc: String,
 ) {
     if (savedSearches.isEmpty()) return

@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
 
-import android.content.res.Resources
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -14,25 +13,25 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
-import eu.kanade.tachiyomi.ui.reader.viewer.ReaderOcrPageIdentity
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderOcrRegionSelection
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderSpread
+import eu.kanade.tachiyomi.ui.reader.viewer.ocrPageIdentity
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.dpToPx
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.ocr.repository.OcrRepository
 import okio.Buffer
 import okio.BufferedSource
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.withIOContext
-import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -94,10 +93,9 @@ class WebtoonPageHolder(
         frame.onScaleChanged = { viewer.activity.hideMenu() }
         frame.onOcrRegionClicked = regionTap@{ tap ->
             val currentPage = page ?: return@regionTap
-            val chapterId = currentPage.chapter.chapter.id ?: return@regionTap
             viewer.activity.showOcrResult(
                 ReaderOcrRegionSelection(
-                    page = ReaderOcrPageIdentity(chapterId, currentPage.index),
+                    page = currentPage.ocrPageIdentity(),
                     regionOrder = tap.regionOrder,
                     displayText = tap.displayText,
                     queryText = tap.queryText,
@@ -116,7 +114,8 @@ class WebtoonPageHolder(
     fun bind(page: ReaderPage) {
         this.page = page
         loadJob?.cancel()
-        frame.setOcrPageIdentity(page.chapter.chapter.id, page.index)
+        frame.recycle()
+        frame.setOcrPageIdentity(page.ocrPageIdentity())
         frame.setFileCropRect(null)
         frame.clearCachedOcrResult()
         loadJob = scope.launch { loadPageAndProcessStatus() }
@@ -129,9 +128,8 @@ class WebtoonPageHolder(
                 bottomMargin = 15.dpToPx
             }
 
-            val margin = Resources.getSystem().displayMetrics.widthPixels * (viewer.config.sidePadding / 100f)
-            marginEnd = margin.toInt()
-            marginStart = margin.toInt()
+            marginEnd = viewer.recycler.sidePaddingPixels
+            marginStart = viewer.recycler.sidePaddingPixels
         }
     }
 
@@ -158,18 +156,20 @@ class WebtoonPageHolder(
      * Otherwise, this function does not return. It will continue to process status changes until
      * the Job is cancelled.
      */
+    private var currentSpread: ReaderSpread? = null
+
     private suspend fun loadPageAndProcessStatus() {
         val page = page ?: return
         val loader = page.chapter.pageLoader ?: return
         supervisorScope {
-            launchIO {
+            launch(Dispatchers.IO) {
                 loader.loadPage(page)
             }
-            launchIO {
-                val chapterId = page.chapter.chapter.id ?: return@launchIO
+            launch(Dispatchers.IO) {
+                val chapterId = page.chapter.chapter.id
                 ocrRepository.cachedPageUpdates.collect { (updatedChapterId, updatedPageIndex) ->
                     if (updatedChapterId == chapterId && updatedPageIndex == page.index) {
-                        loadCachedOcrResult()
+                        currentSpread?.let { loadCachedOcrResult(it) }
                     }
                 }
             }
@@ -232,18 +232,14 @@ class WebtoonPageHolder(
         val streamFn = page?.stream ?: return
 
         try {
-            val (source, isAnimated, cropRect) = withIOContext {
-                val source = streamFn().use { process(Buffer().readFrom(it)) }
-                val isAnimated = ImageUtil.isAnimatedAndSupported(source)
-                val cropRect = if (!isAnimated && viewer.config.imageCropBorders) {
-                    ImageUtil.detectBorderCrop(source)
-                } else {
-                    null
-                }
-                Triple(source, isAnimated, cropRect)
+            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            // Splitting and merging decode the image, which is CPU work
+            val (source, isAnimated, spread) = withContext(Dispatchers.Default) {
+                val spread = spreadFor(buffer)
+                val source = spread.render(buffer)
+                Triple(source, ImageUtil.isAnimatedAndSupported(source), spread)
             }
-            withUIContext {
-                frame.setFileCropRect(cropRect)
+            withContext(Dispatchers.Main) {
                 frame.setImage(
                     source,
                     isAnimated,
@@ -254,40 +250,28 @@ class WebtoonPageHolder(
                     ),
                 )
                 removeErrorLayout()
-                loadCachedOcrResult()
+                currentSpread = spread
+                loadCachedOcrResult(spread)
             }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
-            withUIContext {
+            withContext(Dispatchers.Main) {
                 setError(e)
             }
         }
     }
 
-    private fun process(imageSource: BufferedSource): BufferedSource {
+    private fun spreadFor(source: BufferedSource): ReaderSpread {
+        if (!viewer.config.dualPageRotateToFit && !viewer.config.dualPageSplit) return ReaderSpread.Original
+        if (!ImageUtil.isWideImage(source)) return ReaderSpread.Original
         if (viewer.config.dualPageRotateToFit) {
-            return rotateDualPage(imageSource)
-        }
-
-        if (viewer.config.dualPageSplit) {
-            val isDoublePage = ImageUtil.isWideImage(imageSource)
-            if (isDoublePage) {
-                val upperSide = if (viewer.config.dualPageInvert) ImageUtil.Side.LEFT else ImageUtil.Side.RIGHT
-                return ImageUtil.splitAndMerge(imageSource, upperSide)
+            return if (viewer.config.dualPageRotateToFitInvert) {
+                ReaderSpread.Counterclockwise
+            } else {
+                ReaderSpread.Clockwise
             }
         }
-
-        return imageSource
-    }
-
-    private fun rotateDualPage(imageSource: BufferedSource): BufferedSource {
-        val isDoublePage = ImageUtil.isWideImage(imageSource)
-        return if (isDoublePage) {
-            val rotation = if (viewer.config.dualPageRotateToFitInvert) -90f else 90f
-            ImageUtil.rotateImage(imageSource, rotation)
-        } else {
-            imageSource
-        }
+        return if (viewer.config.dualPageInvert) ReaderSpread.LeftAboveRight else ReaderSpread.RightAboveLeft
     }
 
     /**
@@ -308,16 +292,13 @@ class WebtoonPageHolder(
         removeErrorLayout()
     }
 
-    private fun loadCachedOcrResult() {
+    private suspend fun loadCachedOcrResult(spread: ReaderSpread) {
         val currentPage = page ?: return frame.clearCachedOcrResult()
-        val chapterId = currentPage.chapter.chapter.id ?: return frame.clearCachedOcrResult()
-        scope.launchIO {
-            val cachedResult = ocrRepository.getCachedPage(chapterId, currentPage.index)
-            withUIContext {
-                frame.setCachedOcrResult(cachedResult)
-                viewer.activity.syncActiveOcrOverlay()
-            }
+        val result = withContext(Dispatchers.IO) {
+            ocrRepository.getCachedPage(currentPage.chapter.chapter.id, currentPage.index)?.let(spread::mapOcr)
         }
+        frame.setCachedOcrResult(result)
+        viewer.activity.syncActiveOcrOverlay()
     }
 
     /**

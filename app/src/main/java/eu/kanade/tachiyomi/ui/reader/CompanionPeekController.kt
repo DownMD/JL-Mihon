@@ -5,8 +5,8 @@ import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.chapter.model.toDbChapter
 import eu.kanade.domain.companion.interactor.ResolveCompanionChapter
+import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.ocr.decodeImageDecoderBitmap
@@ -61,6 +61,8 @@ class CompanionPeekController(
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
     private val downloadProvider: DownloadProvider,
+    private val chapterCache: ChapterCache,
+    private val appScope: CoroutineScope,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -118,17 +120,19 @@ class CompanionPeekController(
                     chapterUrl = companionChapter.url,
                     mangaTitle = companionManga.title,
                     sourceId = companionManga.source,
-                    skipCache = false,
                 )
                 if (basePreferences.downloadedOnly.get() && companionSource !is LocalSource && !isCompanionDownloaded) {
                     return@launch
                 }
 
-                val companionReaderChapter = ReaderChapter(companionChapter.toDbChapter())
+                val companionReaderChapter = ReaderChapter(companionChapter)
                 val loader = ChapterLoader(
                     context = context,
                     downloadManager = downloadManager,
                     downloadProvider = downloadProvider,
+                    chapterCache = chapterCache,
+                    appScope = appScope,
+                    canLoadAhead = { false },
                     manga = companionManga,
                     source = companionSource,
                 )
@@ -156,7 +160,6 @@ class CompanionPeekController(
                     chapterUrl = primaryChapter.url,
                     mangaTitle = primaryManga.title,
                     sourceId = primaryManga.source,
-                    skipCache = false,
                 )
                 val isCompanionLocalOrDownloaded = companionSource is LocalSource || isCompanionDownloaded
                 if (

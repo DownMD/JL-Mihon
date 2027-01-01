@@ -14,7 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import eu.kanade.domain.dictionary.OcrResultPresentation
-import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchViewModel
 import eu.kanade.tachiyomi.ui.reader.GrammarExplainUiState
 import mihon.domain.dictionary.model.DictionaryTerm
 
@@ -34,7 +34,7 @@ fun OcrResultOverlay(
     initialSearchText: String = queryText,
     anchorRect: RectF?,
     onCopyText: () -> Unit,
-    searchState: DictionarySearchScreenModel.State,
+    searchState: DictionarySearchViewModel.State,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onTermGroupClick: (List<DictionaryTerm>) -> Unit,

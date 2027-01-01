@@ -26,13 +26,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,22 +63,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.domain.dictionary.DictionaryPreferences
 import eu.kanade.domain.dictionary.OcrResultPresentation
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceItem
 import eu.kanade.presentation.util.LocalBackPress
-import eu.kanade.tachiyomi.ui.setting.dictionary.DictionarySettingsScreenModel
+import eu.kanade.tachiyomi.ui.setting.dictionary.DictionarySettingsViewModel
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.delay
 import mihon.domain.dictionary.model.Dictionary
 import mihon.domain.dictionary.model.DictionaryMigrationState
 import mihon.domain.dictionary.model.DictionaryMigrationStatus
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
+import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TextButton
@@ -104,8 +104,8 @@ object SettingsDictionaryScreen : Screen {
         val context = LocalContext.current
         val backPress = LocalBackPress.current
         val navigator = LocalNavigator.current
-        val screenModel = rememberScreenModel { DictionarySettingsScreenModel() }
-        val state by screenModel.state.collectAsState()
+        val viewModel = metroViewModel<DictionarySettingsViewModel>()
+        val state by viewModel.state.collectAsState()
         val snackbarHostState = remember { SnackbarHostState() }
         val lazyListState = rememberLazyListState()
         val dictionaryPreferences = remember { Injekt.get<DictionaryPreferences>() }
@@ -123,7 +123,9 @@ object SettingsDictionaryScreen : Screen {
             contract = ActivityResultContracts.GetContent(),
         ) { uri ->
             if (uri != null) {
-                screenModel.importDictionaryFromUri(uri)
+                viewModel.importDictionaryFromUri(uri)
+            } else {
+                context.toast(MR.strings.file_null_uri_error)
             }
         }
 
@@ -131,7 +133,7 @@ object SettingsDictionaryScreen : Screen {
         LaunchedEffect(state.error) {
             state.error?.let { error ->
                 snackbarHostState.showSnackbar(error)
-                screenModel.clearError()
+                viewModel.clearError()
             }
         }
 
@@ -196,7 +198,11 @@ object SettingsDictionaryScreen : Screen {
                             recommendedExpanded = true
                         }
                     }
-                    val icon = if (recommendedExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
+                    val icon = if (recommendedExpanded) {
+                        MaterialSymbols.Rounded.KeyboardArrowUp
+                    } else {
+                        MaterialSymbols.Rounded.KeyboardArrowDown
+                    }
 
                     Card(
                         modifier = Modifier
@@ -244,7 +250,7 @@ object SettingsDictionaryScreen : Screen {
                                         RecommendedDictionaryItem(
                                             dictionary = dict,
                                             enabled = !state.isImporting && !state.isDeleting && !state.isMigrating,
-                                            onImport = { screenModel.importDictionaryFromUrl(dict.url) },
+                                            onImport = { viewModel.importDictionaryFromUrl(dict.url) },
                                         )
                                     }
                                 }
@@ -273,7 +279,7 @@ object SettingsDictionaryScreen : Screen {
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Info,
+                                imageVector = MaterialSymbols.Rounded.Info,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -304,7 +310,7 @@ object SettingsDictionaryScreen : Screen {
                         enabled = !state.isImporting && !state.isDeleting && !state.isMigrating,
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Add,
+                            imageVector = MaterialSymbols.Rounded.Add,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 8.dp),
                         )
@@ -502,18 +508,18 @@ object SettingsDictionaryScreen : Screen {
                                 isFirst = index == 0,
                                 isLast = index == state.dictionaries.size - 1,
                                 isHighlighted = dictionary.id == state.highlightedDictionaryId,
-                                onHighlightConsumed = { screenModel.clearHighlight() },
+                                onHighlightConsumed = { viewModel.clearHighlight() },
                                 onToggleEnabled = { enabled ->
-                                    screenModel.updateDictionary(context, dictionary.copy(isEnabled = enabled))
+                                    viewModel.updateDictionary(context, dictionary.copy(isEnabled = enabled))
                                 },
                                 onMoveUp = {
-                                    screenModel.moveDictionaryUp(dictionary)
+                                    viewModel.moveDictionaryUp(dictionary)
                                 },
                                 onMoveDown = {
-                                    screenModel.moveDictionaryDown(dictionary)
+                                    viewModel.moveDictionaryDown(dictionary)
                                 },
                                 onDelete = {
-                                    screenModel.deleteDictionary(context, dictionary.id)
+                                    viewModel.deleteDictionary(context, dictionary.id)
                                 },
                             )
                         }
@@ -553,37 +559,25 @@ private fun rememberOcrResultPreferences(
             subtitle = stringResource(MR.strings.pref_dictionary_ocr_result_presentation_summary),
         ),
         Preference.PreferenceItem.SliderPreference(
-            value = popupWidth,
+            preference = popupWidthPref,
             valueRange = 240..520 step 20,
             title = stringResource(MR.strings.pref_dictionary_ocr_result_popup_width),
             subtitle = stringResource(MR.strings.pref_dictionary_ocr_result_popup_width_value, popupWidth),
-            enabled = isPopup,
-            onValueChanged = {
-                popupWidthPref.set(it)
-                true
-            },
+            visible = isPopup,
         ),
         Preference.PreferenceItem.SliderPreference(
-            value = popupHeight,
+            preference = popupHeightPref,
             valueRange = 180..640 step 20,
             title = stringResource(MR.strings.pref_dictionary_ocr_result_popup_height),
             subtitle = stringResource(MR.strings.pref_dictionary_ocr_result_popup_height_value, popupHeight),
-            enabled = isPopup,
-            onValueChanged = {
-                popupHeightPref.set(it)
-                true
-            },
+            visible = isPopup,
         ),
         Preference.PreferenceItem.SliderPreference(
-            value = popupScale,
+            preference = popupScalePref,
             valueRange = 60..140 step 5,
             title = stringResource(MR.strings.pref_dictionary_ocr_result_popup_scale),
             subtitle = stringResource(MR.strings.pref_dictionary_ocr_result_popup_scale_value, popupScale),
-            enabled = isPopup,
-            onValueChanged = {
-                popupScalePref.set(it)
-                true
-            },
+            visible = isPopup,
         ),
         Preference.PreferenceItem.SwitchPreference(
             preference = dictionaryPreferences.ocrResultDimBackground(),
@@ -667,7 +661,7 @@ private fun RecommendedDictionaryItem(
                 ),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Download,
+                    imageVector = MaterialSymbols.Rounded.Download,
                     contentDescription = stringResource(MR.strings.action_add),
                 )
             }
@@ -804,7 +798,7 @@ private fun DictionaryItem(
                 ),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Delete,
+                    imageVector = MaterialSymbols.Rounded.Delete,
                     contentDescription = stringResource(MR.strings.action_delete),
                 )
             }
@@ -815,7 +809,7 @@ private fun DictionaryItem(
                     enabled = !isOperationInProgress && !isFirst,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        imageVector = MaterialSymbols.Rounded.KeyboardArrowUp,
                         contentDescription = stringResource(MR.strings.action_move_up),
                     )
                 }
@@ -824,7 +818,7 @@ private fun DictionaryItem(
                     enabled = !isOperationInProgress && !isLast,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        imageVector = MaterialSymbols.Rounded.KeyboardArrowDown,
                         contentDescription = stringResource(MR.strings.action_move_down),
                     )
                 }

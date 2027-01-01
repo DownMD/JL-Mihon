@@ -17,6 +17,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.annotation.AttrRes
@@ -25,11 +26,11 @@ import androidx.annotation.StyleRes
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.os.postDelayed
 import androidx.core.view.isVisible
-import coil3.BitmapImage
 import coil3.asDrawable
 import coil3.dispose
 import coil3.imageLoader
 import coil3.request.CachePolicy
+import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
@@ -41,12 +42,12 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.EASE_OUT_QU
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.SCALE_TYPE_CENTER_INSIDE
 import com.github.chrisbanes.photoview.PhotoView
 import com.google.android.material.color.MaterialColors
-import eu.kanade.domain.base.BasePreferences
+import eu.kanade.tachiyomi.data.coil.ImageDecoder
 import eu.kanade.tachiyomi.data.coil.cropBorders
-import eu.kanade.tachiyomi.data.coil.customDecoder
+import eu.kanade.tachiyomi.data.coil.webtoonStrips
 import eu.kanade.tachiyomi.data.ocr.OcrPageInput
 import eu.kanade.tachiyomi.data.ocr.buildBufferedDecoderOcrInput
-import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonSubsamplingImageView
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonStripImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
 import kotlinx.coroutines.CoroutineScope
@@ -83,7 +84,7 @@ import com.google.android.material.R as MaterialR
  *
  * Animated image will be drawn by [PhotoView] while [SubsamplingScaleImageView] will take non-animated image.
  *
- * @param isWebtoon if true, [WebtoonSubsamplingImageView] will be used instead of [SubsamplingScaleImageView]
+ * @param isWebtoon if true, [WebtoonStripImageView] will be used instead of [SubsamplingScaleImageView]
  * and [AppCompatImageView] will be used instead of [PhotoView]
  */
 open class ReaderPageImageView @JvmOverloads constructor(
@@ -92,11 +93,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
     @AttrRes defStyleAttrs: Int = 0,
     @StyleRes defStyleRes: Int = 0,
     private val isWebtoon: Boolean = false,
-) : FrameLayout(context, attrs, defStyleAttrs, defStyleRes), ReaderSelectionBitmapSource {
+) : FrameLayout(context, attrs, defStyleAttrs, defStyleRes) {
 
-    private val alwaysDecodeLongStripWithSSIV by lazy {
-        Injekt.get<BasePreferences>().alwaysDecodeLongStripWithSSIV.get()
-    }
     private val japaneseLearningPreferences by lazy { Injekt.get<JapaneseLearningPreferences>() }
     private val knownWordRepository by lazy { Injekt.get<KnownWordRepository>() }
     private val searchDictionaryTerms by lazy { Injekt.get<SearchDictionaryTerms>() }
@@ -107,6 +105,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private var pageView: View? = null
     private val panelDebugOverlay = PanelDebugOverlayView(context)
+
+    private var stripRequest: Disposable? = null
 
     private var config: Config? = null
 
@@ -400,34 +400,21 @@ open class ReaderPageImageView @JvmOverloads constructor(
         if (isAnimated) {
             prepareAnimatedImageView()
             setAnimatedImage(source, config)
+        } else if (isWebtoon) {
+            prepareStripImageView()
+            setStripImage(source, config)
         } else {
             prepareNonAnimatedImageView()
             setNonAnimatedImage(source, config)
         }
     }
 
-    fun recycle() = pageView?.let {
-        clearOcrPageIdentity()
-        clearCachedOcrResult()
-        fileCropRect = null
-        loadedPageInput = null
-        when (it) {
-            is SubsamplingScaleImageView -> it.recycle()
-            is AppCompatImageView -> it.dispose()
-        }
-        it.isVisible = false
-        panelDebugOverlay.setDetections(emptyList(), emptyList(), null, null)
-    }
-
-    override fun selectionPageInput(): OcrPageInput? {
+    fun selectionPageInput(): OcrPageInput? {
         return loadedPageInput
     }
 
-    fun setOcrPageIdentity(
-        chapterId: Long?,
-        pageIndex: Int,
-    ) {
-        ocrPageIdentity = chapterId?.let { ReaderOcrPageIdentity(it, pageIndex) }
+    fun setOcrPageIdentity(identity: ReaderOcrPageIdentity) {
+        ocrPageIdentity = identity
     }
 
     fun clearOcrPageIdentity() {
@@ -456,9 +443,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
         return when (val currentPageView = pageView) {
             is SubsamplingScaleImageView -> currentPageView.viewToFileRect(clampedLocalRect, fileCropRect)?.toRect()
             else -> {
-                val topLeftSource = localPointToSourcePoint(clampedLocalRect.left, clampedLocalRect.top) ?: return null
+                val topLeftSource = localPointToFilePoint(clampedLocalRect.left, clampedLocalRect.top) ?: return null
                 val bottomRightSource =
-                    localPointToSourcePoint(clampedLocalRect.right, clampedLocalRect.bottom) ?: return null
+                    localPointToFilePoint(clampedLocalRect.right, clampedLocalRect.bottom) ?: return null
 
                 val left = min(topLeftSource.x, bottomRightSource.x).toInt()
                 val top = min(topLeftSource.y, bottomRightSource.y).toInt()
@@ -560,6 +547,24 @@ open class ReaderPageImageView @JvmOverloads constructor(
         return wordSpans to rubySpans
     }
 
+    fun recycle() {
+        clearOcrPageIdentity()
+        clearCachedOcrResult()
+        fileCropRect = null
+        loadedPageInput = null
+        panelDebugOverlay.setDetections(emptyList(), emptyList(), null, null)
+        stripRequest?.dispose()
+        stripRequest = null
+        pageView?.let {
+            when (it) {
+                is SubsamplingScaleImageView -> it.recycle()
+                is AppCompatImageView -> it.dispose()
+                is WebtoonStripImageView -> it.recycle()
+            }
+            it.isVisible = false
+        }
+    }
+
     /**
      * Check if the image can be panned to the left
      */
@@ -618,11 +623,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         if (pageView is SubsamplingScaleImageView) return
         removeView(pageView)
 
-        pageView = if (isWebtoon) {
-            WebtoonSubsamplingImageView(context)
-        } else {
-            SubsamplingScaleImageView(context)
-        }.apply {
+        pageView = SubsamplingScaleImageView(context).apply {
             setMaxTileSize(ImageUtil.hardwareBitmapThreshold)
             setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
             setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
@@ -692,41 +693,66 @@ open class ReaderPageImageView @JvmOverloads constructor(
                 isVisible = true
             }
             is BufferedSource -> {
-                if (!isWebtoon || alwaysDecodeLongStripWithSSIV) {
-                    setHardwareConfig(ImageUtil.canUseHardwareBitmap(data))
-                    setImage(ImageSource.inputStream(data.peek().inputStream()))
-                    isVisible = true
-                    return@apply
-                }
-
-                ImageRequest.Builder(context)
-                    .data(data.peek())
-                    .memoryCachePolicy(CachePolicy.DISABLED)
-                    .diskCachePolicy(CachePolicy.DISABLED)
-                    .target(
-                        onSuccess = { result ->
-                            val image = result as BitmapImage
-                            setImage(ImageSource.bitmap(image.bitmap))
-                            isVisible = true
-                        },
-                    )
-                    .listener(
-                        onError = { _, result ->
-                            onImageLoadError(result.throwable)
-                        },
-                    )
-                    .size(ViewSizeResolver(this@ReaderPageImageView))
-                    .precision(Precision.INEXACT)
-                    .cropBorders(config.cropBorders)
-                    .customDecoder(true)
-                    .crossfade(false)
-                    .build()
-                    .let(context.imageLoader::enqueue)
+                setHardwareConfig(ImageUtil.canUseHardwareBitmap(data))
+                setImage(ImageSource.inputStream(data.peek().inputStream()))
+                isVisible = true
             }
             else -> {
                 throw IllegalArgumentException("Not implemented for class ${data::class.simpleName}")
             }
         }
+    }
+
+    private fun prepareStripImageView() {
+        if (pageView is WebtoonStripImageView) return
+        removeView(pageView)
+
+        pageView = WebtoonStripImageView(context).apply {
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                invalidateActiveOverlayLayout()
+                this@ReaderPageImageView.invalidate()
+            }
+        }
+        addView(pageView, MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun setStripImage(data: BufferedSource, config: Config) {
+        val view = pageView as? WebtoonStripImageView ?: return
+        view.onReload = { requestStrips(view, data, config, isReload = true) }
+        requestStrips(view, data, config, isReload = false)
+    }
+
+    private fun requestStrips(view: WebtoonStripImageView, data: BufferedSource, config: Config, isReload: Boolean) {
+        // A recycled view is reused for another page, where a request still running for the old one must not land
+        stripRequest?.dispose()
+        stripRequest = ImageRequest.Builder(context)
+            // Peeking leaves the data whole for decoding again after the strips were freed off screen
+            .data(data.peek())
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .diskCachePolicy(CachePolicy.DISABLED)
+            .target(
+                onSuccess = { result ->
+                    view.setImage(result as ImageDecoder.StripsImage)
+                    invalidateActiveOverlayLayout()
+                    invalidate()
+                    if (!isReload) {
+                        view.isVisible = true
+                        onImageLoaded()
+                    }
+                },
+            )
+            .listener(
+                onError = { _, result ->
+                    onImageLoadError(result.throwable)
+                },
+            )
+            .size(ViewSizeResolver(this))
+            .precision(Precision.INEXACT)
+            .cropBorders(config.cropBorders)
+            .webtoonStrips(true)
+            .crossfade(false)
+            .build()
+            .let(context.imageLoader::enqueue)
     }
 
     private fun prepareAnimatedImageView() {
@@ -898,6 +924,12 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
         val overlay = activeOcrOverlay ?: return null
         val result = cachedOcrResult ?: return null
+        if (result.regions.none {
+                it.order == overlay.regionOrder && it.boundingBox == overlay.boundingBox
+            }
+        ) {
+            return null
+        }
         val bubbleRect = boundingBoxToLocalRect(overlay.boundingBox, result) ?: return null
         return ocrOverlayRenderer.buildLayout(
             bubbleRect = bubbleRect,
@@ -947,6 +979,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private fun displayedImageLocalRect(): RectF? {
         return when (val currentPageView = pageView) {
+            is WebtoonStripImageView -> currentPageView.displayedImageBounds()
             is SubsamplingScaleImageView -> {
                 if (!currentPageView.isReady) return null
                 val topLeft = currentPageView.sourceToViewCoord(0f, 0f) ?: return null
@@ -1002,6 +1035,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private fun localPointToFilePoint(localX: Float, localY: Float): PointF? {
         return when (val currentPageView = pageView) {
             is SubsamplingScaleImageView -> currentPageView.viewToFilePoint(localX, localY, fileCropRect)
+            is WebtoonStripImageView -> currentPageView.viewToFilePoint(localX, localY)
             else -> localPointToSourcePoint(localX, localY)
         }
     }
@@ -1021,6 +1055,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         pageResult: OcrPageResult,
     ): RectF? {
         return when (val currentPageView = pageView) {
+            is WebtoonStripImageView -> currentPageView.fileToViewRect(boundingBox.toSourceRect(pageResult))
             is SubsamplingScaleImageView -> currentPageView.fileToViewRect(
                 boundingBox.toSourceRect(pageResult),
                 fileCropRect,

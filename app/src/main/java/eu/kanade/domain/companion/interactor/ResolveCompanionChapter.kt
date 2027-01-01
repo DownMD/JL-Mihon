@@ -55,7 +55,6 @@ class ResolveCompanionChapter(
                     chapterUrl = chapter.url,
                     mangaTitle = companionManga.title,
                     sourceId = companionManga.source,
-                    skipCache = false,
                 )
             }.thenByDescending { it.dateUpload },
         ).first()

@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.download
 
-import android.view.LayoutInflater
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,9 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,12 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.ViewCompat
-import androidx.recyclerview.widget.LinearLayoutManager
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.more.settings.widget.EditTextPreferenceWidget
@@ -49,29 +42,28 @@ import eu.kanade.presentation.more.settings.widget.ListPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.databinding.DownloadListBinding
 import kotlinx.collections.immutable.toPersistentList
 import mihon.domain.ocr.model.OcrModel
-import mihon.domain.ocr.service.OcrPreferences
 import mihon.feature.ocr.titleRes
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.Pause
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 object OcrQueueScreen : Screen() {
 
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val screenModel = rememberScreenModel { OcrQueueScreenModel() }
-        val state by screenModel.state.collectAsState()
-        val isQueueRunning by screenModel.isQueueRunning.collectAsState()
-        val hasQueue = state.totalCount > 0
-        val ocrPreferences = remember { Injekt.get<OcrPreferences>() }
+        val viewModel = metroViewModel<OcrQueueViewModel>()
+        val items by viewModel.items.collectAsState()
+        val isQueueRunning by viewModel.isQueueRunning.collectAsState()
+        val hasQueue = items.isNotEmpty()
+        val ocrPreferences = viewModel.ocrPreferences
         val ocrModelPreference = remember { ocrPreferences.ocrModel() }
         val ocrModel by ocrModelPreference.changes().collectAsState(initial = ocrModelPreference.get())
         val autoOcrOnDownloadPreference = remember { ocrPreferences.autoOcrOnDownload() }
@@ -121,10 +113,10 @@ object OcrQueueScreen : Screen() {
                                 modifier = Modifier.weight(1f, false),
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (state.totalCount > 0) {
+                            if (hasQueue) {
                                 val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
                                 Pill(
-                                    text = state.totalCount.toString(),
+                                    text = items.size.toString(),
                                     modifier = Modifier.padding(start = 4.dp),
                                     color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
                                         .copy(alpha = pillAlpha),
@@ -140,7 +132,7 @@ object OcrQueueScreen : Screen() {
                                 listOf(
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_cancel_all),
-                                        onClick = screenModel::clearQueue,
+                                        onClick = viewModel::clearQueue,
                                     ),
                                 ).toPersistentList(),
                             )
@@ -165,15 +157,19 @@ object OcrQueueScreen : Screen() {
                         },
                         icon = {
                             Icon(
-                                imageVector = if (isQueueRunning) Icons.Outlined.Pause else Icons.Filled.PlayArrow,
+                                imageVector = if (isQueueRunning) {
+                                    MaterialSymbols.RoundedFilled.Pause
+                                } else {
+                                    MaterialSymbols.RoundedFilled.PlayArrow
+                                },
                                 contentDescription = null,
                             )
                         },
                         onClick = {
                             if (isQueueRunning) {
-                                screenModel.pauseQueue()
+                                viewModel.pauseQueue()
                             } else {
-                                screenModel.resumeQueue()
+                                viewModel.resumeQueue()
                             }
                         },
                         expanded = fabExpanded,
@@ -241,23 +237,10 @@ object OcrQueueScreen : Screen() {
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { context ->
-                                screenModel.controllerBinding =
-                                    DownloadListBinding.inflate(LayoutInflater.from(context))
-                                screenModel.adapter = OcrAdapter(screenModel.listener)
-                                screenModel.controllerBinding.root.adapter = screenModel.adapter
-                                screenModel.adapter?.isHandleDragEnabled = true
-                                screenModel.controllerBinding.root.layoutManager = LinearLayoutManager(context)
-
-                                ViewCompat.setNestedScrollingEnabled(screenModel.controllerBinding.root, true)
-
-                                screenModel.controllerBinding.root
-                            },
-                            update = {
-                                screenModel.adapter?.updateDataSet(state.items)
-                            },
+                        OcrQueueList(
+                            items = items,
+                            onReorder = viewModel::reorder,
+                            onAction = viewModel::handleOcrAction,
                         )
                     }
                 }

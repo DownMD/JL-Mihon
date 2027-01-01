@@ -14,12 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.LibraryBooks
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.KeyboardArrowLeft
+import mihon.icons.materialsymbols.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -202,7 +202,7 @@ fun CompanionOffsetStepperPill(
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Remove,
+                    imageVector = MaterialSymbols.Rounded.KeyboardArrowLeft,
                     contentDescription = "-1",
                 )
             }
@@ -216,7 +216,7 @@ fun CompanionOffsetStepperPill(
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Add,
+                    imageVector = MaterialSymbols.Rounded.Add,
                     contentDescription = "+1",
                 )
             }
@@ -226,7 +226,7 @@ fun CompanionOffsetStepperPill(
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Settings,
+                        imageVector = MaterialSymbols.Rounded.Settings,
                         contentDescription = stringResource(MR.strings.pref_category_japanese_learning),
                     )
                 }
@@ -280,7 +280,7 @@ fun FloatingPeekButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.Outlined.Translate,
+                imageVector = MaterialSymbols.AutoMirroredRounded.LibraryBooks,
                 contentDescription = stringResource(MR.strings.action_peek_english),
                 tint = if (isPeeking) {
                     MaterialTheme.colorScheme.onPrimaryContainer

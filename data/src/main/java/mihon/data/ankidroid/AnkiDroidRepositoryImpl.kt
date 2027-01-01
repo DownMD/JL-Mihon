@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private val TAG_DELIMITERS = "[,\\s]+".toRegex()
 private val DISALLOWED_TAG_CHARS = "[\"\\u0000-\\u001F\\u007F]".toRegex()
+private val SOURCE_TAG_SEPARATORS = "[\\s\\p{Z},:]+".toRegex()
 
 internal fun buildAnkiMediaFilename(
     prefix: String,
@@ -90,6 +91,26 @@ internal fun addAdditionalAnkiTag(tags: Set<String>, additionalTag: String): Set
     return tags + newTags
 }
 
+internal fun buildAnkiTags(card: DictionaryTermCard, additionalTag: String, includeMangaSource: Boolean): Set<String> {
+    val tags = addAdditionalAnkiTag(card.tags, additionalTag)
+    val source = card.mangaSource ?: return tags
+    if (!includeMangaSource) return tags
+
+    val title = source.title.toSourceTagSegment()
+    if (title.isEmpty()) return tags
+
+    val mangaTag = "yomihon::$title"
+    val chapter = source.chapter.orEmpty().toSourceTagSegment()
+    return buildSet {
+        addAll(tags)
+        add(mangaTag)
+        if (chapter.isNotEmpty()) add("$mangaTag::$chapter")
+    }
+}
+
+private fun String.toSourceTagSegment(): String =
+    sanitizeAnkiTag(replace(SOURCE_TAG_SEPARATORS, "_")).trim('_')
+
 class AnkiDroidRepositoryImpl(
     context: Context,
     private val ankiDroidPreferences: AnkiDroidPreferences,
@@ -152,9 +173,10 @@ class AnkiDroidRepositoryImpl(
             val fieldValues =
                 buildFieldValues(card, target.modelFields, target.fieldMappings, pictureFilename, audioFilename)
 
-            val tags = addAdditionalAnkiTag(
-                tags = card.tags,
+            val tags = buildAnkiTags(
+                card = card,
                 additionalTag = target.additionalTag,
+                includeMangaSource = ankiDroidPreferences.mangaSourceTags().get(),
             )
             val added = api.addNote(target.modelId, target.deckId, fieldValues, tags)
 
@@ -199,9 +221,10 @@ class AnkiDroidRepositoryImpl(
                         pictureFilename = pictureFilename,
                         audioFilename = audioFilename,
                     )
-                    val tags = addAdditionalAnkiTag(
-                        tags = card.tags,
+                    val tags = buildAnkiTags(
+                        card = card,
                         additionalTag = target.additionalTag,
+                        includeMangaSource = ankiDroidPreferences.mangaSourceTags().get(),
                     )
                     val added = api.addNote(target.modelId, target.deckId, fieldValues, tags)
                     added != null && added > 0

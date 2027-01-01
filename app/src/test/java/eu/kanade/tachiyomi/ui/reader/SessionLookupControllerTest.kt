@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader
 
-import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchScreenModel
+import eu.kanade.tachiyomi.ui.dictionary.DictionarySearchViewModel
 import eu.kanade.tachiyomi.ui.reader.model.ChapterLookupEntry
 import io.mockk.every
 import io.mockk.mockk
@@ -167,10 +167,10 @@ class SessionLookupControllerTest {
             glossary = listOf(GlossaryEntry.TextDefinition("to eat;\n  to live on")),
         )
 
-        val gloss = DictionarySearchScreenModel.extractPrimaryGloss(listOf(term))
+        val gloss = DictionarySearchViewModel.extractPrimaryGloss(listOf(term))
         assertEquals("to eat; to live on", gloss)
 
-        val card = DictionarySearchScreenModel.buildGroupedTermCard(
+        val card = DictionarySearchViewModel.buildGroupedTermCard(
             terms = listOf(term),
             query = "りんごを食べた",
             highlightRange = 4 to 7,
