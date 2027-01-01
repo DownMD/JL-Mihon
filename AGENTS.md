@@ -5,7 +5,7 @@ Repository guidelines and emulator testing workflow for **JL-Mihon** (`app.jlmih
 ## Android Build Environment
 
 - **Android SDK (`ANDROID_HOME`):** `%LOCALAPPDATA%\Android\Sdk`
-- **JDK 17 (`JAVA_HOME`):** `C:\Program Files\Eclipse Adoptium\jdk-17*` (resolve the installed folder before running Gradle if not already set)
+- **JDK 21 (`JAVA_HOME`):** `%LOCALAPPDATA%\Programs\temurin-21\jdk-21*` (required by Metro Gradle plugin / `.github/.java-version`; resolve the installed folder before running Gradle if not already set)
 - **Debug APK (emulator ABI):** `app\build\outputs\apk\debug\app-x86_64-debug.apk`
 - **Shell:** Windows PowerShell 5.1 (use `;` instead of `&&`)
 
