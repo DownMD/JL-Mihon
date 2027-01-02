@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.jlmihon"
 
-        versionCode = 30
-        versionName = "1.1.0"
+        versionCode = 31
+        versionName = "1.1.1"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
